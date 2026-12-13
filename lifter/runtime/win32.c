@@ -724,15 +724,15 @@ static struct { const char *name; uint32_t def; } const k_reg_defaults[] = {
     { "g_Height", 720 },
     { "g_Refresh", 60 },
     { "g_CarLodLevel", 2 },
-    { "g_CarEffects", 2 },
+    { "g_CarEffects", 1 },
     { "g_CarDamageDetail", 2 },
-    { "g_WorldLodLevel", 2 },
+    { "g_WorldLodLevel", 1 },
     { "g_WorldFXLevel", 1 },
     { "g_TextureFiltering", 2 },
-    { "g_ShaderDetailLevel", 3 },
-    { "g_ShadowEnable", 2 },
+    { "g_ShaderDetailLevel", 2 },
+    { "g_ShadowEnable", 1 },
     { "g_SmokeEnable", 1 },
-    { "g_RoadReflectionEnable", 1 },
+    { "g_RoadReflectionEnable", 0 },
     { NULL, 0 }
 };
 #define REG_MAX 64
@@ -831,10 +831,10 @@ static void reg_set(const char *name, uint32_t v) {
 static const struct { const char *name; uint32_t off, def; int capped; } k_gfx[] = {
     { "g_CarDamageDetail",   0x60, 2, 1 },   /* Off, Low, High */
     { "g_TextureFiltering",  0x50, 2, 1 },   /* Bilinear, Trilinear, Anisotropic */
-    { "g_WorldLodLevel",     0x2c, 2, 0 },   /* World detail */
+    { "g_WorldLodLevel",     0x2c, 1, 0 },   /* Medium world detail: cuts trackside draw count in races */
     { "g_WorldFXLevel",      0x34, 1, 0 },   /* Low: good lighting without heavy postfx passes */
-    { "g_CarEffects",        0x38, 2, 0 },
-    { "g_ShaderDetailLevel", 0x58, 3, 0 },
+    { "g_CarEffects",        0x38, 1, 0 },   /* Medium car effects: avoids 6-face cubemap re-render every frame */
+    { "g_ShaderDetailLevel", 0x58, 2, 0 },
     { "ps_gfx_00",           0x00, 2, 0 },   /* set with the rows above */
     { "ps_gfx_0c",           0x0c, 1, 0 },
     { "ps_gfx_18",           0x18, 1, 0 },
