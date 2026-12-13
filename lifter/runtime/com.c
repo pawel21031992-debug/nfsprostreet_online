@@ -595,8 +595,8 @@ int com_call(CPU *c, uint32_t magic) {
             /* D3DPRESENT_PARAMETERS: BackBufferWidth, BackBufferHeight first */
             if (COM_A(5) && mem_is_committed(COM_A(5) + 4) && MR32(COM_A(5)) && MR32(COM_A(5)) <= 8192 &&
                 MR32(COM_A(5) + 4) && MR32(COM_A(5) + 4) <= 8192) { g_bb_w = MR32(COM_A(5)); g_bb_h = MR32(COM_A(5) + 4); }
-            fprintf(stderr, "com: CreateDevice pp=0x%08x [pp]=0x%08x (0xac6ed4=0x%08x)\n",
-                    pp, (pp && mem_is_committed(pp)) ? MR32(pp) : 0, MR32(0xac6ed4));
+            fprintf(stderr, "com: CreateDevice pp=0x%08x [pp]=0x%08x bb=%ux%u (0xac6ed4=0x%08x)\n",
+                    pp, (pp && mem_is_committed(pp)) ? MR32(pp) : 0, g_bb_w, g_bb_h, MR32(0xac6ed4));
             if (pp && mem_is_committed(pp)) MR32(pp) = g_dev;
             if (mem_is_committed(0x00bfc10c)) MR32(0x00bfc10c) = g_dev;
             if (mem_is_committed(0x00ac6ed4)) {

@@ -717,11 +717,19 @@ static void resolve_case(char *path) {
  * (for the g_ detail settings that is their lowest: no road reflections, no
  * smoke, the least car damage, the simplest shaders). */
 static struct { const char *name; uint32_t def; } const k_reg_defaults[] = {
+    { "FirstTime", 0 },
     { "NotFirstTime", 1 },
     { "g_PerformanceLevel", 5 },
     { "g_Width", 1280 },
     { "g_Height", 720 },
+    { "g_Refresh", 60 },
     { "g_CarLodLevel", 2 },
+    { "g_CarEffects", 2 },
+    { "g_CarDamageDetail", 2 },
+    { "g_WorldLodLevel", 2 },
+    { "g_WorldFXLevel", 1 },
+    { "g_TextureFiltering", 2 },
+    { "g_ShaderDetailLevel", 3 },
     { "g_ShadowEnable", 2 },
     { "g_SmokeEnable", 1 },
     { "g_RoadReflectionEnable", 1 },
@@ -765,6 +773,11 @@ static void reg_save(void) {
 }
 /* A DWORD setting: 1 and *v when it is set or has a default */
 static int reg_get(const char *name, uint32_t *v) {
+    /* FirstTime in graphics settings (sub_006fa030) triggers a full template
+     * reset to 800x600 / lowest detail at 0x0070e23e when non-zero.  Because
+     * RegOpenKeyExA shares one flat table across keys, thread 1 writing
+     * FirstTime=1 polluted thread 2's graphics load; always report 0. */
+    if (!strcasecmp(name, "FirstTime")) { *v = 0; return 1; }
     /* Allow launcher/host env vars (NFSU2_WIDTH / NFSU2_HEIGHT) to set resolution. */
     if (!strcasecmp(name, "g_Width")) {
         const char *ew = getenv("NFSU2_WIDTH");
@@ -2823,7 +2836,9 @@ int win32_call(CPU *c, uint32_t idx) {
     } else if (str_eq(n, "DefWindowProcA")) {
         r = 0;
     } else if (str_eq(n, "GetClientRect") || str_eq(n, "GetWindowRect")) {
-        if (A(1)) { MR32(A(1)) = 0; MR32(A(1) + 4) = 0; MR32(A(1) + 8) = 640; MR32(A(1) + 12) = 480; }
+        uint32_t rw = 1280, rh = 720;
+        reg_get("g_Width", &rw); reg_get("g_Height", &rh);
+        if (A(1)) { MR32(A(1)) = 0; MR32(A(1) + 4) = 0; MR32(A(1) + 8) = rw; MR32(A(1) + 12) = rh; }
         r = 1;
     } else if (str_eq(n, "PostQuitMessage")) {
         wm_push(0x0012u, A(0), 0u);     /* WM_QUIT */
