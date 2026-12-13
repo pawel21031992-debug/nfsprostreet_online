@@ -13,8 +13,8 @@ body:
     id: description
     attributes:
       label: What happened?
-      description: Describe the bug clearly (where in the game it happened: intro, menu, garage, race, exiting event, etc.).
-      placeholder: e.g. When exiting a race event back to career, the game froze with an error.
+      description: "Describe the bug clearly (where in the game it happened: intro, menu, garage, race, exiting event, etc.)."
+      placeholder: "e.g. When exiting a race event back to career, the game froze with an error."
     validations:
       required: true
 
@@ -47,8 +47,8 @@ body:
     id: os
     attributes:
       label: Operating System & GPU
-      description: e.g. Windows 11 (RTX 3060), Linux (Intel Xe), macOS 15 (M2)
-      placeholder: Windows 11 / Linux / macOS + GPU model
+      description: "e.g. Windows 11 (RTX 3060), Linux (Intel Xe), macOS 15 (M2)"
+      placeholder: "Windows 11 / Linux / macOS + GPU model"
     validations:
       required: true
 
@@ -68,7 +68,7 @@ body:
     id: console_logs
     attributes:
       label: Browser Console Logs
-      description: Press `Ctrl+Shift+I` (`Cmd+Option+I` on Mac) → **Console** tab, and paste the last 30–50 lines (especially `[gpu] adapter ...` and any red errors).
+      description: "Press `Ctrl+Shift+I` (`Cmd+Option+I` on Mac) → **Console** tab, and paste the last 30–50 lines (especially `[gpu] adapter ...` and any red errors)."
       render: text
     validations:
       required: false
@@ -77,7 +77,7 @@ body:
     id: media
     attributes:
       label: Screenshots / Performance Info
-      description: Optional screenshots or numbers from `?perf=1` HUD (FPS, `pump`, `draws`, `errors`).
+      description: "Optional screenshots or numbers from `?perf=1` HUD (FPS, `pump`, `draws`, `errors`)."
     validations:
       required: false
 
