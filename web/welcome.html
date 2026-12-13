@@ -1251,6 +1251,99 @@
         transform: translate3d(0, 0, 0) scale(1);
       }
 
+      .xbox-pad-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .xbox-svg-stage {
+        position: relative;
+        width: 100%;
+        padding: 12px 8px;
+        border-radius: 10px;
+        background:
+          radial-gradient(
+            circle at 50% 48%,
+            rgba(201, 255, 46, 0.08),
+            rgba(10, 12, 16, 0.92) 70%
+          );
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        overflow-x: auto;
+      }
+
+      .xbox-svg {
+        display: block;
+        width: 100%;
+        max-width: 720px;
+        height: auto;
+        margin: 0 auto;
+      }
+
+      .xbox-svg .pad-part {
+        transition:
+          fill 0.08s ease,
+          stroke 0.08s ease,
+          filter 0.08s ease;
+      }
+
+      .xbox-svg .pad-part.is-pressed {
+        fill: #c9ff2e !important;
+        stroke: #ffffff !important;
+        filter: drop-shadow(0 0 8px rgba(201, 255, 46, 0.85));
+      }
+
+      .xbox-svg .pad-label {
+        font:
+          800 11px/1 "Arial Narrow",
+          "Franklin Gothic Medium",
+          sans-serif;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        fill: #e8edf2;
+      }
+
+      .xbox-svg .pad-label-key {
+        fill: #c9ff2e;
+        font-weight: 900;
+      }
+
+      .xbox-svg .pad-line {
+        stroke: rgba(255, 255, 255, 0.28);
+        stroke-width: 1.2;
+        stroke-dasharray: 3 2;
+        fill: none;
+      }
+
+      .xbox-legend {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        gap: 8px;
+      }
+
+      .xbox-legend-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-left: 3px solid var(--orange);
+        font-size: 12px;
+        color: #cfd6de;
+      }
+
+      .xbox-legend-item b {
+        padding: 2px 6px;
+        background: rgba(201, 255, 46, 0.14);
+        border: 1px solid rgba(201, 255, 46, 0.4);
+        color: var(--acid);
+        font-size: 11px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
       @media (prefers-reduced-motion: reduce) {
         .raceday-track,
         .topbar::before,
@@ -1863,6 +1956,99 @@
         h1 {
           font-size: clamp(52px, 16vw, 84px);
         }
+      }
+
+      .xbox-pad-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .xbox-svg-stage {
+        position: relative;
+        width: 100%;
+        padding: 12px 8px;
+        border-radius: 10px;
+        background:
+          radial-gradient(
+            circle at 50% 48%,
+            rgba(201, 255, 46, 0.08),
+            rgba(10, 12, 16, 0.92) 70%
+          );
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        overflow-x: auto;
+      }
+
+      .xbox-svg {
+        display: block;
+        width: 100%;
+        max-width: 720px;
+        height: auto;
+        margin: 0 auto;
+      }
+
+      .xbox-svg .pad-part {
+        transition:
+          fill 0.08s ease,
+          stroke 0.08s ease,
+          filter 0.08s ease;
+      }
+
+      .xbox-svg .pad-part.is-pressed {
+        fill: #c9ff2e !important;
+        stroke: #ffffff !important;
+        filter: drop-shadow(0 0 8px rgba(201, 255, 46, 0.85));
+      }
+
+      .xbox-svg .pad-label {
+        font:
+          800 11px/1 "Arial Narrow",
+          "Franklin Gothic Medium",
+          sans-serif;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        fill: #e8edf2;
+      }
+
+      .xbox-svg .pad-label-key {
+        fill: #c9ff2e;
+        font-weight: 900;
+      }
+
+      .xbox-svg .pad-line {
+        stroke: rgba(255, 255, 255, 0.28);
+        stroke-width: 1.2;
+        stroke-dasharray: 3 2;
+        fill: none;
+      }
+
+      .xbox-legend {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        gap: 8px;
+      }
+
+      .xbox-legend-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-left: 3px solid var(--orange);
+        font-size: 12px;
+        color: #cfd6de;
+      }
+
+      .xbox-legend-item b {
+        padding: 2px 6px;
+        background: rgba(201, 255, 46, 0.14);
+        border: 1px solid rgba(201, 255, 46, 0.4);
+        color: var(--acid);
+        font-size: 11px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
       }
 
       @media (prefers-reduced-motion: reduce) {
@@ -2689,6 +2875,130 @@
                 >
               </div>
               <div class="tab-grid">
+                <div class="tab-box full">
+                  <p class="tab-box-title">
+                    Xbox / Gamepad Layout (Live Preview)
+                  </p>
+                  <div class="xbox-pad-wrap">
+                    <div class="xbox-svg-stage">
+                      <svg
+                        class="xbox-svg"
+                        id="xbox-controller-svg"
+                        viewBox="0 0 720 330"
+                        role="img"
+                        aria-label="Xbox controller button mapping for Need for Speed ProStreet"
+                      >
+                        <!-- Triggers & Bumpers -->
+                        <rect class="pad-part" data-pad="lt" x="216" y="34" width="66" height="22" rx="7" fill="#1d232d" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
+                        <text x="249" y="49" text-anchor="middle" fill="#b8c4d4" font-size="10" font-weight="800">LT</text>
+                        <rect class="pad-part" data-pad="rt" x="438" y="34" width="66" height="22" rx="7" fill="#1d232d" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
+                        <text x="471" y="49" text-anchor="middle" fill="#b8c4d4" font-size="10" font-weight="800">RT</text>
+
+                        <path class="pad-part" data-pad="lb" d="M206,66 Q248,54 294,64 L290,82 Q248,74 202,84 Z" fill="#252c38" stroke="rgba(255,255,255,0.3)" stroke-width="1.5" />
+                        <text x="248" y="76" text-anchor="middle" fill="#e5eaf0" font-size="10" font-weight="800">LB</text>
+                        <path class="pad-part" data-pad="rb" d="M426,64 Q472,54 514,66 L518,84 Q472,74 430,82 Z" fill="#252c38" stroke="rgba(255,255,255,0.3)" stroke-width="1.5" />
+                        <text x="472" y="76" text-anchor="middle" fill="#e5eaf0" font-size="10" font-weight="800">RB</text>
+
+                        <!-- Controller Body -->
+                        <path
+                          d="M214,82 C245,74 285,78 312,84 L408,84 C435,78 475,74 506,82 C540,92 560,132 566,184 C571,228 564,274 538,284 C515,292 492,272 472,244 C456,222 436,216 408,216 L312,216 C284,216 264,222 248,244 C228,272 205,292 182,284 C156,274 149,228 154,184 C160,132 180,92 214,82 Z"
+                          fill="#151922"
+                          stroke="rgba(255,255,255,0.26)"
+                          stroke-width="2"
+                        />
+
+                        <!-- Xbox Center Button -->
+                        <circle cx="360" cy="112" r="17" fill="#1e2430" stroke="#c9ff2e" stroke-width="1.6" />
+                        <path d="M352,104 L368,120 M368,104 L352,120" stroke="#c9ff2e" stroke-width="2.4" stroke-linecap="round" />
+
+                        <!-- Back / Start -->
+                        <circle class="pad-part" data-pad="back" cx="322" cy="140" r="9" fill="#252d3a" stroke="rgba(255,255,255,0.35)" stroke-width="1.4" />
+                        <circle class="pad-part" data-pad="start" cx="398" cy="140" r="9" fill="#252d3a" stroke="rgba(255,255,255,0.35)" stroke-width="1.4" />
+
+                        <!-- Left Stick -->
+                        <circle cx="248" cy="138" r="26" fill="#10141c" stroke="rgba(255,255,255,0.2)" stroke-width="1.5" />
+                        <circle class="pad-part" data-pad="ls" cx="248" cy="138" r="18" fill="#283140" stroke="rgba(255,255,255,0.42)" stroke-width="1.6" />
+                        <text x="248" y="142" text-anchor="middle" fill="#f1efe6" font-size="10" font-weight="800">LS</text>
+
+                        <!-- D-Pad -->
+                        <g class="pad-part" data-pad="dpad">
+                          <rect x="288" y="168" width="16" height="44" rx="3" fill="#252d3a" stroke="rgba(255,255,255,0.32)" stroke-width="1.3" />
+                          <rect x="274" y="182" width="44" height="16" rx="3" fill="#252d3a" stroke="rgba(255,255,255,0.32)" stroke-width="1.3" />
+                        </g>
+
+                        <!-- Right Stick (R3) -->
+                        <circle cx="424" cy="190" r="25" fill="#10141c" stroke="rgba(255,255,255,0.2)" stroke-width="1.5" />
+                        <circle class="pad-part" data-pad="r3" cx="424" cy="190" r="17" fill="#283140" stroke="rgba(255,255,255,0.42)" stroke-width="1.6" />
+                        <text x="424" y="194" text-anchor="middle" fill="#f1efe6" font-size="10" font-weight="800">R3</text>
+
+                        <!-- ABXY Buttons -->
+                        <circle class="pad-part" data-pad="y" cx="476" cy="112" r="12" fill="#eab308" stroke="#fef08a" stroke-width="1.5" />
+                        <text x="476" y="116" text-anchor="middle" fill="#111" font-size="11" font-weight="900">Y</text>
+
+                        <circle class="pad-part" data-pad="x" cx="450" cy="138" r="12" fill="#2563eb" stroke="#93c5fd" stroke-width="1.5" />
+                        <text x="450" y="142" text-anchor="middle" fill="#fff" font-size="11" font-weight="900">X</text>
+
+                        <circle class="pad-part" data-pad="b" cx="502" cy="138" r="12" fill="#dc2626" stroke="#fca5a5" stroke-width="1.5" />
+                        <text x="502" y="142" text-anchor="middle" fill="#fff" font-size="11" font-weight="900">B</text>
+
+                        <circle class="pad-part" data-pad="a" cx="476" cy="164" r="12" fill="#16a34a" stroke="#86efac" stroke-width="1.5" />
+                        <text x="476" y="168" text-anchor="middle" fill="#fff" font-size="11" font-weight="900">A</text>
+
+                        <!-- Callout Lines & Labels (Left Side) -->
+                        <polyline class="pad-line" points="216,45 152,45 142,45" />
+                        <text class="pad-label" x="136" y="49" text-anchor="end"><tspan class="pad-label-key">LT</tspan> Brake / Reverse</text>
+
+                        <polyline class="pad-line" points="204,76 152,76 142,76" />
+                        <text class="pad-label" x="136" y="80" text-anchor="end"><tspan class="pad-label-key">LB</tspan> Shift Down</text>
+
+                        <polyline class="pad-line" points="222,138 142,138" />
+                        <text class="pad-label" x="136" y="142" text-anchor="end"><tspan class="pad-label-key">LS</tspan> Steer / Drive</text>
+
+                        <polyline class="pad-line" points="274,190 142,190" />
+                        <text class="pad-label" x="136" y="194" text-anchor="end"><tspan class="pad-label-key">D-PAD</tspan> Steer / Menu</text>
+
+                        <polyline class="pad-line" points="322,149 322,262 248,262" />
+                        <text class="pad-label" x="242" y="266" text-anchor="end"><tspan class="pad-label-key">BACK</tspan> Reset Car</text>
+
+                        <!-- Callout Lines & Labels (Right Side) -->
+                        <polyline class="pad-line" points="504,45 578,45" />
+                        <text class="pad-label" x="584" y="49" text-anchor="start"><tspan class="pad-label-key">RT</tspan> Accelerate</text>
+
+                        <polyline class="pad-line" points="516,76 578,76" />
+                        <text class="pad-label" x="584" y="80" text-anchor="start"><tspan class="pad-label-key">RB</tspan> Shift Up</text>
+
+                        <polyline class="pad-line" points="488,112 578,112" />
+                        <text class="pad-label" x="584" y="116" text-anchor="start"><tspan class="pad-label-key">Y</tspan> Change Camera</text>
+
+                        <polyline class="pad-line" points="514,138 578,138" />
+                        <text class="pad-label" x="584" y="142" text-anchor="start"><tspan class="pad-label-key">B</tspan> Handbrake</text>
+
+                        <polyline class="pad-line" points="488,164 578,164" />
+                        <text class="pad-label" x="584" y="168" text-anchor="start"><tspan class="pad-label-key">A</tspan> Confirm / Select</text>
+
+                        <polyline class="pad-line" points="450,150 450,196 578,196" />
+                        <text class="pad-label" x="584" y="200" text-anchor="start"><tspan class="pad-label-key">X</tspan> Nitrous</text>
+
+                        <polyline class="pad-line" points="424,215 424,234 578,234" />
+                        <text class="pad-label" x="584" y="238" text-anchor="start"><tspan class="pad-label-key">R3</tspan> Look Back</text>
+
+                        <polyline class="pad-line" points="398,149 398,266 578,266" />
+                        <text class="pad-label" x="584" y="270" text-anchor="start"><tspan class="pad-label-key">START</tspan> Pause / Back</text>
+                      </svg>
+                    </div>
+                    <div class="xbox-legend">
+                      <div class="xbox-legend-item"><span>Accelerate</span><b>RT</b></div>
+                      <div class="xbox-legend-item"><span>Brake / Reverse</span><b>LT</b></div>
+                      <div class="xbox-legend-item"><span>Steer</span><b>LS / D-Pad</b></div>
+                      <div class="xbox-legend-item"><span>Handbrake</span><b>B</b></div>
+                      <div class="xbox-legend-item"><span>Nitrous</span><b>X</b></div>
+                      <div class="xbox-legend-item"><span>Camera</span><b>Y</b></div>
+                      <div class="xbox-legend-item"><span>Shift Up / Down</span><b>RB / LB</b></div>
+                      <div class="xbox-legend-item"><span>Confirm / Pause</span><b>A / Start</b></div>
+                      <div class="xbox-legend-item"><span>Reset / Look Back</span><b>Back / R3</b></div>
+                    </div>
+                  </div>
+                </div>
                 <div class="tab-box full">
                   <p class="tab-box-title">Key Bindings</p>
                   <div id="controls-list"></div>
@@ -4029,6 +4339,48 @@
         window.addEventListener("gamepadconnected", updateGamepadBadge);
         window.addEventListener("gamepaddisconnected", updateGamepadBadge);
         updateGamepadBadge();
+
+        // Live Xbox controller SVG highlight when the Controls tab is visible
+        const padSvg = document.getElementById("xbox-controller-svg");
+        const tabControlsEl = document.getElementById("tab-controls");
+        if (padSvg && tabControlsEl) {
+          const padParts = {};
+          padSvg.querySelectorAll("[data-pad]").forEach((el) => {
+            padParts[el.getAttribute("data-pad")] = el;
+          });
+          const pollPadPreview = () => {
+            if (!tabControlsEl.hidden && navigator.getGamepads) {
+              const gp = Array.from(navigator.getGamepads()).find((g) => g && g.connected);
+              const setP = (k, on) => padParts[k]?.classList.toggle("is-pressed", !!on);
+              if (gp) {
+                const b = (i, th = 0.25) => gp.buttons[i]?.pressed || (gp.buttons[i]?.value ?? 0) > th;
+                const ax = (i) => gp.axes[i] ?? 0;
+                const nonStd = gp.mapping !== "standard";
+                setP("a", b(0));
+                setP("b", b(1));
+                setP("x", b(2));
+                setP("y", b(3));
+                setP("lb", b(4));
+                setP("rb", b(5));
+                setP("lt", b(6, 0.15) || (nonStd && gp.axes.length > 2 && ax(2) > -0.7));
+                setP("rt", b(7, 0.15) || (nonStd && gp.axes.length > 5 && ax(5) > -0.7));
+                setP("back", b(8));
+                setP("start", b(9));
+                setP("r3", b(11));
+                setP("ls", Math.abs(ax(0)) > 0.22 || Math.abs(ax(1)) > 0.35 || b(10));
+                setP(
+                  "dpad",
+                  b(12) || b(13) || b(14) || b(15) ||
+                    (nonStd && gp.axes.length > 7 && (Math.abs(ax(6)) > 0.5 || Math.abs(ax(7)) > 0.5))
+                );
+              } else {
+                Object.keys(padParts).forEach((k) => setP(k, false));
+              }
+            }
+            requestAnimationFrame(pollPadPreview);
+          };
+          requestAnimationFrame(pollPadPreview);
+        }
 
         // Staggered scroll-reveal animations for cards, steps, FAQ, credits, and CTA
         const revealTargets = document.querySelectorAll(
