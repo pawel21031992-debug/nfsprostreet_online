@@ -560,13 +560,13 @@ int com_call(CPU *c, uint32_t magic) {
             r = 1;
         } else if (!strcmp(nm, "GetAdapterModeCount")) {
             uint32_t fmt = COM_A(2);
-            r = (fmt == 22 || fmt == 0) ? 5u : 0u;
+            r = (fmt == 22 || fmt == 0) ? 6u : 0u;
         } else if (!strcmp(nm, "EnumAdapterModes")) {
             static const struct { uint32_t w, h; } modes[] = {
-                { 800, 600 }, { 1024, 768 }, { 1280, 720 }, { 1600, 900 }, { 1920, 1080 },
+                { 800, 600 }, { 1024, 768 }, { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 },
             };
             uint32_t fmt = COM_A(2), idx = COM_A(3), pm = COM_A(4);
-            if ((fmt != 22 && fmt != 0) || idx >= 5u) {
+            if ((fmt != 22 && fmt != 0) || idx >= 6u) {
                 r = 0x8876086Cu; /* D3DERR_INVALIDCALL */
             } else {
                 if (pm) {

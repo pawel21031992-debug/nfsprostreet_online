@@ -38,13 +38,22 @@ import { attachNetWorker } from '../net/remote';
 import { mainBurn } from './burn';
 const q = new URLSearchParams(location.search);
 const log = (s: string) => console.log(s);
-const W = +(q.get('w') ?? innerWidth * devicePixelRatio), H = +(q.get('h') ?? innerHeight * devicePixelRatio);
+const autoRes = (): [number, number] => {
+  const pw = Math.floor(innerWidth * (devicePixelRatio || 1));
+  const ph = Math.floor(innerHeight * (devicePixelRatio || 1));
+  if (pw >= 1920 && ph >= 1080) return [1920, 1080];
+  if (pw >= 1600 && ph >= 900) return [1600, 900];
+  return [1280, 720];
+};
+const [autoW, autoH] = autoRes();
+const W = Math.max(640, Math.min(3840, Math.floor(+(q.get('w') ?? autoW)) & ~1));
+const H = Math.max(480, Math.min(2160, Math.floor(+(q.get('h') ?? autoH)) & ~1));
 document.documentElement.style.cssText = 'width:100%;height:100%;background:#000';
 document.body.style.cssText = 'margin:0;width:100%;height:100%;background:#000;overflow:hidden';
 const canvas = document.createElement('canvas');
-canvas.width = Math.max(1, Math.floor(W));
-canvas.height = Math.max(1, Math.floor(H));
-canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;background:#000';
+canvas.width = W;
+canvas.height = H;
+canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;display:block;background:#000';
 document.body.append(canvas);
 const overlay = document.createElement('div');
 overlay.style.cssText = 'position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at top,#18202c,#07090d 70%);color:#eef2f7;font:14px/1.5 system-ui,-apple-system,sans-serif';
@@ -98,7 +107,7 @@ if (!navigator.gpu) {
     'Please use Chrome 113+, Edge 113+, or Firefox with WebGPU enabled.\nOn macOS, Safari may not support all required WebGPU features — Chrome or Edge is recommended.'
   );
 }
-const preflightAdapter = await navigator.gpu.requestAdapter().catch(() => null);
+const preflightAdapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
 if (!preflightAdapter) {
   showOverlayError(
     'No compatible WebGPU GPU adapter found',
@@ -117,6 +126,7 @@ if (q.get('fullscreen') === '1') {
   canvas.addEventListener('click', enterFs, { once: true });
 }
 const fit = () => {
+  if (q.has('gpu')) return;
   const dpr = devicePixelRatio || 1;
   const w = Math.max(1, Math.floor(innerWidth * dpr));
   const h = Math.max(1, Math.floor(innerHeight * dpr));

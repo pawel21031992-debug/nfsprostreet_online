@@ -765,6 +765,20 @@ static void reg_save(void) {
 }
 /* A DWORD setting: 1 and *v when it is set or has a default */
 static int reg_get(const char *name, uint32_t *v) {
+    /* Allow launcher/host env vars (NFSU2_WIDTH / NFSU2_HEIGHT) to set resolution. */
+    if (!strcasecmp(name, "g_Width")) {
+        const char *ew = getenv("NFSU2_WIDTH");
+        if (ew && *ew) {
+            long w = strtol(ew, NULL, 10);
+            if (w >= 640 && w <= 8192) { *v = (uint32_t)w; return 1; }
+        }
+    } else if (!strcasecmp(name, "g_Height")) {
+        const char *eh = getenv("NFSU2_HEIGHT");
+        if (eh && *eh) {
+            long h = strtol(eh, NULL, 10);
+            if (h >= 480 && h <= 8192) { *v = (uint32_t)h; return 1; }
+        }
+    }
     pthread_mutex_lock(&g_reg_lock);
     reg_load();
     int found = 0;
