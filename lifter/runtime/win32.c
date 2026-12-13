@@ -773,11 +773,6 @@ static void reg_save(void) {
 }
 /* A DWORD setting: 1 and *v when it is set or has a default */
 static int reg_get(const char *name, uint32_t *v) {
-    /* FirstTime in graphics settings (sub_006fa030) triggers a full template
-     * reset to 800x600 / lowest detail at 0x0070e23e when non-zero.  Because
-     * RegOpenKeyExA shares one flat table across keys, thread 1 writing
-     * FirstTime=1 polluted thread 2's graphics load; always report 0. */
-    if (!strcasecmp(name, "FirstTime")) { *v = 0; return 1; }
     /* Allow launcher/host env vars (NFSU2_WIDTH / NFSU2_HEIGHT) to set resolution. */
     if (!strcasecmp(name, "g_Width")) {
         const char *ew = getenv("NFSU2_WIDTH");
