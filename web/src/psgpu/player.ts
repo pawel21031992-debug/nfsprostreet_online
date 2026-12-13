@@ -311,8 +311,11 @@ export class Player {
   private lastVx = -1; private lastVy = -1; private lastVw = -1; private lastVh = -1;
   private lastZmin = -1; private lastZmax = -1;
   private lastSx = -1; private lastSy = -1; private lastSw = -1; private lastSh = -1;
+  private lastStencilRef = -1; private lastBlendConst = -1;
   private lastRt0 = -1; private lastRt1 = -1; private lastRt2 = -1; private lastRt3 = -1; private lastDs = -1;
-  private lastTargets: { cols: (Target | null)[]; depth: Target | null; w: number; h: number } | null = null;
+  private lastTargets: { cols: (Target | null)[]; depth: Target | null; w: number; h: number; fmtKey: string } | null = null;
+  private vDeclCache = new Map<string, { streams: number[]; slots: Map<number, GPUVertexAttribute[]>; missing: number[]; consts: Record<string, number>; baseKey: string }>();
+  private vLayoutCache = new Map<string, { vbl: GPUVertexBufferLayout[]; key: string; valid: boolean; badStride: boolean }>();
   private recentRing = new Int32Array(40 * 3);
   private recentN = 0;
   private dynOff: [number, number, number] = [0, 0, 0];
@@ -339,7 +342,7 @@ export class Player {
           const e = a + 8 + 8 * i;
           els.push({ stream: this.u8[e] | this.u8[e + 1] << 8, offset: this.u8[e + 2] | this.u8[e + 3] << 8, type: this.u8[e + 4], usage: this.u8[e + 6], index: this.u8[e + 7] });
         }
-        this.decls.set(w(0), els); break;
+        this.decls.set(w(0), els); this.vDeclCache.clear(); this.vLayoutCache.clear(); break;
       }
       case Op.SHADER: this.defShader(a); break;
       case Op.FREE: this.free(w(0)); break;
@@ -591,7 +594,7 @@ export class Player {
     const s = this.surfs.get(id);
     if (s) { if (s.own) { this.flushIfUsed(s.own); s.own.destroy(); } this.surfs.delete(id); }
     for (const [k, v] of this.views) if (v.texId === id || k === `${id}`) this.views.delete(k);
-    this.decls.delete(id); this.shaders.delete(id);
+    if (this.decls.delete(id) || this.shaders.delete(id)) { this.vDeclCache.clear(); this.vLayoutCache.clear(); }
     if (t || b) { this.texBytes.delete(id); this.memStats(); }
   }
 
@@ -626,7 +629,7 @@ export class Player {
   }
 
   /** the render targets the state names, as one pass's attachments */
-  private targets(): { cols: (Target | null)[]; depth: Target | null; w: number; h: number } | null {
+  private targets(): { cols: (Target | null)[]; depth: Target | null; w: number; h: number; fmtKey: string } | null {
     const cols: (Target | null)[] = [];
     let w = 0, h = 0;
     for (let i = 0; i < 4; i++) {
@@ -651,7 +654,8 @@ export class Player {
       }
       depth = d;
     }
-    return { cols, depth, w, h };
+    const fmtKey = `${cols[0]?.format ?? ''},${cols[1]?.format ?? ''},${cols[2]?.format ?? ''},${cols[3]?.format ?? ''}`;
+    return { cols, depth, w, h, fmtKey };
   }
 
   private beginPass(clear?: { flags: number; color: GPUColor; z: number; stencil: number }) {
@@ -676,7 +680,7 @@ export class Player {
       depthLoadOp: clear && (clear.flags & 2) ? 'clear' : 'load', depthStoreOp: 'store', depthClearValue: clear?.z ?? 1,
       stencilLoadOp: clear && (clear.flags & 4) ? 'clear' : 'load', stencilStoreOp: 'store', stencilClearValue: clear?.stencil ?? 0 };
     this.pass = enc.beginRenderPass(desc);
-    this.lastPipe = null; this.lastG1 = null; this.lastVx = -1; this.lastSx = -1;
+    this.lastPipe = null; this.lastG1 = null; this.lastVx = -1; this.lastSx = -1; this.lastStencilRef = -1; this.lastBlendConst = -1;
     this.passKey = key; this.passTargets = T.cols.filter((c): c is Target => !!c); this.passDepth = T.depth;
     this.lastTargets = T; this.lastRt0 = rt0; this.lastRt1 = this.rt[1]; this.lastRt2 = this.rt[2]; this.lastRt3 = this.rt[3]; this.lastDs = this.ds;
     for (const c of T.cols) if (c) { this.inSubmit.add(c.tex); if (c.texId) this.passTexIds.add(c.texId); }
@@ -839,8 +843,6 @@ export class Player {
     if (this.debug.skip?.(dn)) return;
     const VS = this.shaders.get(this.vs), PS = this.shaders.get(this.ps);
     if (!VS?.mod || !PS?.mod || VS.kind !== 0 || PS.kind !== 1) { this.stats.skipped++; if (!this.vs || !this.ps) this.note('draws without a vertex or pixel shader (fixed function) skipped'); return; }
-    const els = this.decl ? this.decls.get(this.decl) : this.fvfDecl(this.fvf);
-    if (!els) { this.stats.skipped++; return; }
     let nverts = primVerts(prim, count);
     if (!nverts) return;
     const T = this.beginPass();
@@ -848,31 +850,51 @@ export class Player {
     const pass = this.pass!;
     const R = this.rs;
 
-    // vertex layout: the elements the shader reads, by stream, plus a stride-0 (0,0,0,1) for what the declaration lacks
-    const slots = new Map<number, GPUVertexAttribute[]>(), missing: number[] = [];
-    const consts: Record<string, number> = {};
-    for (let r = 0; r < 16; r++) {
-      const sem = VS.ins[r];
-      if (!(sem & 0x10000)) continue;
-      const usage = sem & 0xFF, index = (sem >> 8) & 0xFF;
-      let e = els.find(x => x.usage === usage && x.index === index);
-      if (!e && usage === 0) e = els.find(x => x.usage === 9 && x.index === index);    // POSITIONT for POSITION
-      if (!e || e.type > 16) { missing.push(r); continue; }
-      const [format, scale, comps, bgra] = VFMT[e.type];
-      if (!slots.has(e.stream)) slots.set(e.stream, []);
-      slots.get(e.stream)!.push({ shaderLocation: r, offset: e.offset, format });
-      consts[`VS${r}`] = scale; consts[`VC${r}`] = comps; consts[`VW${r}`] = bgra ? 1 : 0;
+    // vertex layout: cached by (vs, decl/fvf) and stream strides to avoid per-draw Map/find/JSON.stringify
+    const vdKey = `${this.vs}|${this.decl}|${this.decl ? 0 : this.fvf}`;
+    let vd = this.vDeclCache.get(vdKey);
+    if (!vd) {
+      const els = this.decl ? this.decls.get(this.decl) : this.fvfDecl(this.fvf);
+      if (!els) { this.stats.skipped++; return; }
+      const slots = new Map<number, GPUVertexAttribute[]>(), missing: number[] = [];
+      const consts: Record<string, number> = {};
+      for (let r = 0; r < 16; r++) {
+        const sem = VS.ins[r];
+        if (!(sem & 0x10000)) continue;
+        const usage = sem & 0xFF, index = (sem >> 8) & 0xFF;
+        let e = els.find(x => x.usage === usage && x.index === index);
+        if (!e && usage === 0) e = els.find(x => x.usage === 9 && x.index === index);    // POSITIONT for POSITION
+        if (!e || e.type > 16) { missing.push(r); continue; }
+        const [format, scale, comps, bgra] = VFMT[e.type];
+        if (!slots.has(e.stream)) slots.set(e.stream, []);
+        slots.get(e.stream)!.push({ shaderLocation: r, offset: e.offset, format });
+        consts[`VS${r}`] = scale; consts[`VC${r}`] = comps; consts[`VW${r}`] = bgra ? 1 : 0;
+      }
+      const streams = [...slots.keys()].sort((x, y) => x - y);
+      vd = { streams, slots, missing, consts, baseKey: `${vdKey}|${JSON.stringify(consts)}` };
+      this.vDeclCache.set(vdKey, vd);
     }
-    const streams = [...slots.keys()].sort((x, y) => x - y);
-    const vbl: GPUVertexBufferLayout[] = streams.map(s => {
-      const stride = up ? up.stride : this.st[s].stride;
-      return { arrayStride: stride, attributes: slots.get(s)!, stepMode: 'vertex' as const };
-    });
-    if (missing.length) vbl.push({ arrayStride: 0, attributes: missing.map(r => ({ shaderLocation: r, offset: 0, format: 'float32x4' as const })) });
-    for (const l of vbl) {
-      if (l.arrayStride % 4) { this.stats.skipped++; this.note('a vertex stride that is not a multiple of 4: draw skipped'); return; }
-      for (const at of l.attributes) if (l.arrayStride && at.offset + VSIZE[VFMT.findIndex(f => f[0] === at.format)] > l.arrayStride) { this.stats.skipped++; return; }
+    const { streams, missing, consts } = vd;
+    let vlKey = vdKey;
+    for (let i = 0; i < streams.length; i++) vlKey += `,${up ? up.stride : this.st[streams[i]].stride}`;
+    let vl = this.vLayoutCache.get(vlKey);
+    if (!vl) {
+      const vbl: GPUVertexBufferLayout[] = streams.map(s => {
+        const stride = up ? up.stride : this.st[s].stride;
+        return { arrayStride: stride, attributes: vd!.slots.get(s)!, stepMode: 'vertex' as const };
+      });
+      if (missing.length) vbl.push({ arrayStride: 0, attributes: missing.map(r => ({ shaderLocation: r, offset: 0, format: 'float32x4' as const })) });
+      let valid = true, badStride = false;
+      for (const l of vbl) {
+        if (l.arrayStride % 4) { valid = false; badStride = true; break; }
+        for (const at of l.attributes) if (l.arrayStride && at.offset + VSIZE[VFMT.findIndex(f => f[0] === at.format)] > l.arrayStride) { valid = false; break; }
+        if (!valid) break;
+      }
+      vl = { vbl, key: `${vlKey}|${JSON.stringify(vbl)}|${vd.baseKey}`, valid, badStride };
+      this.vLayoutCache.set(vlKey, vl);
     }
+    if (!vl.valid) { this.stats.skipped++; if (vl.badStride) this.note('a vertex stride that is not a multiple of 4: draw skipped'); return; }
+    const vbl = vl.vbl;
 
     // topology; a fan becomes a list
     const indexed = startIndex >= 0;
@@ -894,29 +916,34 @@ export class Player {
     const ibuf = indexed && !up ? this.bufs.get(this.ib) : undefined;
     const ifmt: GPUIndexFormat = fanIdx ? 'uint32' : up?.idx !== undefined ? (up.i32 ? 'uint32' : 'uint16') : ibuf?.fmt === 102 ? 'uint32' : 'uint16';
 
-    // pipeline state
+    // pipeline state: flat key from raw D3D9 state integers (no per-draw JSON.stringify or object allocations)
     const blend = R[27] !== 0, sepA = R[206] !== 0;
-    const cw = [R[168], R[190], R[191], R[192]];
-    const blendS: GPUBlendState | undefined = blend ? {
-      color: { srcFactor: BLEND[R[19]] ?? 'one', dstFactor: BLEND[R[20]] ?? 'zero', operation: BLENDOP[R[171]] ?? 'add' },
-      alpha: sepA ? { srcFactor: BLEND[R[207]] ?? 'one', dstFactor: BLEND[R[208]] ?? 'zero', operation: BLENDOP[R[209]] ?? 'add' }
-                  : { srcFactor: BLEND[R[19]] ?? 'one', dstFactor: BLEND[R[20]] ?? 'zero', operation: BLENDOP[R[171]] ?? 'add' } } : undefined;
-    if (blendS) for (const c of [blendS.color, blendS.alpha]) {
-      if (c.operation === 'min' || c.operation === 'max') { c.srcFactor = 'one'; c.dstFactor = 'one'; }
-      // a colour factor in the alpha equation means its alpha
-      const toA = (f: GPUBlendFactor | undefined): GPUBlendFactor => f === 'src' ? 'src-alpha' : f === 'one-minus-src' ? 'one-minus-src-alpha' : f === 'dst' ? 'dst-alpha' : f === 'one-minus-dst' ? 'one-minus-dst-alpha' : (f ?? 'one');
-      if (c === blendS.alpha) { c.srcFactor = toA(c.srcFactor); c.dstFactor = toA(c.dstFactor); }
-    }
     const depthOn = !!T.depth && R[7] !== 0, stencilOn = !!T.depth && R[52] !== 0;
-    const cull = R[22] === 1 ? 'none' : 'back', front: GPUFrontFace = R[22] === 2 ? 'ccw' : 'cw';
-    const sf = (f: number, fa: number, zf: number, p: number): GPUStencilFaceState => ({ compare: CMP[f] ?? 'always', failOp: STENCILOP[fa] ?? 'keep', depthFailOp: STENCILOP[zf] ?? 'keep', passOp: STENCILOP[p] ?? 'keep' });
-    const front_s = sf(R[56], R[53], R[54], R[55]), back_s = R[185] ? sf(R[189], R[186], R[187], R[188]) : front_s;
-    const fmts = T.cols.map(c => c?.format ?? null);
-    const key = [this.vs, this.ps, JSON.stringify(vbl), topo, strip ? ifmt : '', blendS ? JSON.stringify(blendS) : '-', cw.join(','), fmts.join(','),
-      T.depth ? `${depthOn ? 1 : 0}${R[14] ? 1 : 0}${R[23]}${stencilOn ? JSON.stringify([front_s, back_s, R[58], R[59]]) : ''}` : 'nd', cull, front,
-      JSON.stringify(consts)].join('|');
+    const key =
+      `${this.vs}|${this.ps}|${vl.key}|${topo}|${strip ? ifmt : ''}|` +
+      (blend ? `${R[19]},${R[20]},${R[171]}${sepA ? `,${R[207]},${R[208]},${R[209]}` : ''}` : '-') +
+      `|${R[168] & 15},${R[190] & 15},${R[191] & 15},${R[192] & 15}|${T.fmtKey}|` +
+      (T.depth
+        ? `${depthOn ? 1 : 0}${R[14] ? 1 : 0}${R[23]}` +
+          (stencilOn ? `,${R[56]},${R[53]},${R[54]},${R[55]},${R[58] & 0xFF},${R[59] & 0xFF}${R[185] ? `,${R[189]},${R[186]},${R[187]},${R[188]}` : ''}` : '')
+        : 'nd') +
+      `|${R[22]}`;
     let pipe = this.pipes.get(key);
     if (pipe === undefined) {
+      const cw = [R[168], R[190], R[191], R[192]];
+      const blendS: GPUBlendState | undefined = blend ? {
+        color: { srcFactor: BLEND[R[19]] ?? 'one', dstFactor: BLEND[R[20]] ?? 'zero', operation: BLENDOP[R[171]] ?? 'add' },
+        alpha: sepA ? { srcFactor: BLEND[R[207]] ?? 'one', dstFactor: BLEND[R[208]] ?? 'zero', operation: BLENDOP[R[209]] ?? 'add' }
+                    : { srcFactor: BLEND[R[19]] ?? 'one', dstFactor: BLEND[R[20]] ?? 'zero', operation: BLENDOP[R[171]] ?? 'add' } } : undefined;
+      if (blendS) for (const c of [blendS.color, blendS.alpha]) {
+        if (c.operation === 'min' || c.operation === 'max') { c.srcFactor = 'one'; c.dstFactor = 'one'; }
+        const toA = (f: GPUBlendFactor | undefined): GPUBlendFactor => f === 'src' ? 'src-alpha' : f === 'one-minus-src' ? 'one-minus-src-alpha' : f === 'dst' ? 'dst-alpha' : f === 'one-minus-dst' ? 'one-minus-dst-alpha' : (f ?? 'one');
+        if (c === blendS.alpha) { c.srcFactor = toA(c.srcFactor); c.dstFactor = toA(c.dstFactor); }
+      }
+      const cull = R[22] === 1 ? 'none' : 'back', front: GPUFrontFace = R[22] === 2 ? 'ccw' : 'cw';
+      const sf = (f: number, fa: number, zf: number, p: number): GPUStencilFaceState => ({ compare: CMP[f] ?? 'always', failOp: STENCILOP[fa] ?? 'keep', depthFailOp: STENCILOP[zf] ?? 'keep', passOp: STENCILOP[p] ?? 'keep' });
+      const front_s = sf(R[56], R[53], R[54], R[55]), back_s = R[185] ? sf(R[189], R[186], R[187], R[188]) : front_s;
+      const fmts = T.cols.map(c => c?.format ?? null);
       const layout = this.plLayout(PS.samp, VS.vsamp);
       this.dev.pushErrorScope('validation');
       const tp = performance.now();
@@ -981,8 +1008,14 @@ export class Player {
       p2.setScissorRect(sx, sy, sw, sh);
       this.lastSx = sx; this.lastSy = sy; this.lastSw = sw; this.lastSh = sh;
     }
-    if (stencilOn) p2.setStencilReference(R[57] & 0xFF);
-    if (blendS) p2.setBlendConstant({ r: (R[193] >>> 16 & 255) / 255, g: (R[193] >>> 8 & 255) / 255, b: (R[193] & 255) / 255, a: (R[193] >>> 24) / 255 });
+    if (stencilOn) {
+      const sr = R[57] & 0xFF;
+      if (sr !== this.lastStencilRef) { p2.setStencilReference(sr); this.lastStencilRef = sr; }
+    }
+    if (blend && R[193] !== this.lastBlendConst) {
+      p2.setBlendConstant({ r: (R[193] >>> 16 & 255) / 255, g: (R[193] >>> 8 & 255) / 255, b: (R[193] & 255) / 255, a: (R[193] >>> 24) / 255 });
+      this.lastBlendConst = R[193];
+    }
     // vertex buffers
     let slot = 0;
     for (const s of streams) {
