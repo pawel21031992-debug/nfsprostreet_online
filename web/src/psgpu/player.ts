@@ -153,25 +153,6 @@ export class Player {
   private enc: GPUCommandEncoder | null = null; private pass: GPURenderPassEncoder | null = null; private passKey = '';
   private passTargets: Target[] = []; private passDepth: Target | null = null; private passTexIds = new Set<number>();
   private inSubmit = new Set<object>(); private temps: GPUBuffer[] = []; private blackView?: GPUTextureView;
-  // VP6 cutscene overlay path (smooth). Only for cutscene-like frames (very few draws).
-  // FE_BG/menu frames have UI draws -> no overlay so logo/"Press Any Key" stays visible.
-  private movieY: Uint8Array | null = null;
-  private movieU: Uint8Array | null = null;
-  private movieV: Uint8Array | null = null;
-  private movieW = 0; private movieH = 0;
-  private movieUVStride = 0; private movieYStride = 0;
-  private movieDirty = false;
-  private movieRgba: Uint8Array | null = null;
-  private movieTex: GPUTexture | null = null;
-  private movieView: GPUTextureView | null = null;
-  private moviePipe: GPURenderPipeline | null = null;
-  private movieSamp: GPUSampler | null = null;
-  private movieBind: GPUBindGroup | null = null;
-  private movieLastNewFrameAt = 0;
-  private movieChromaPhase: 'u'|'v' = 'u';
-  private frameDraws = 0;
-  private lastFrameDraws = 0;
-  private movieUiCooldownUntil = 0;
   private ubuf: GPUBuffer; private ustage: Uint8Array; private uoff = 0;
   private vbuf: GPUBuffer; private vstage: Uint8Array; private voff = 0;
   private g0l: GPUBindGroupLayout; private g0: GPUBindGroup;
@@ -182,12 +163,6 @@ export class Player {
   private quadMod: GPUShaderModule; private quadL: GPUBindGroupLayout; private quadPipes = new Map<string, GPURenderPipeline>();
   private bc: boolean;
   private UBUF = 32 << 20; private VBUF = 32 << 20;
-  // Throttle repeated large full-frame texture uploads (movie YUV planes) to reduce GPU stalls.
-  // VP6 cutscenes decode into CPU memory and upload Y/U/V planes as normal textures every game frame.
-  // On some GPUs each 720p writeTexture blocks for ~70ms (3 planes ~= 210ms/frame), which makes
-  // cutscenes unwatchably slow. When we detect movie-like plane uploads, allow one full Y/U/V burst
-  // then skip further plane uploads for a window. This reduces GPU stall but lowers movie FPS.
-  // Global (not per-texture-id) because movie paths may rotate/reuse plane texture IDs.
 
 
   constructor(private dev: GPUDevice, private ctx: GPUCanvasContext | null, private canvasFormat: GPUTextureFormat,
@@ -308,11 +283,15 @@ export class Player {
 
   private lastPipe: GPURenderPipeline | null = null;
   private lastG1: GPUBindGroup | null = null;
+  private g1Dirty = true; private lastSamp = -1; private lastVsamp = -1;
   private lastVx = -1; private lastVy = -1; private lastVw = -1; private lastVh = -1;
   private lastZmin = -1; private lastZmax = -1;
   private lastSx = -1; private lastSy = -1; private lastSw = -1; private lastSh = -1;
+  private lastStencilRef = -1; private lastBlendConst = -1;
   private lastRt0 = -1; private lastRt1 = -1; private lastRt2 = -1; private lastRt3 = -1; private lastDs = -1;
-  private lastTargets: { cols: (Target | null)[]; depth: Target | null; w: number; h: number } | null = null;
+  private lastTargets: { cols: (Target | null)[]; depth: Target | null; w: number; h: number; fmtKey: string } | null = null;
+  private vDeclCache = new Map<string, { streams: number[]; slots: Map<number, GPUVertexAttribute[]>; missing: number[]; consts: Record<string, number>; baseKey: string }>();
+  private vLayoutCache = new Map<string, { vbl: GPUVertexBufferLayout[]; key: string; valid: boolean; badStride: boolean }>();
   private recentRing = new Int32Array(40 * 3);
   private recentN = 0;
   private dynOff: [number, number, number] = [0, 0, 0];
@@ -339,13 +318,13 @@ export class Player {
           const e = a + 8 + 8 * i;
           els.push({ stream: this.u8[e] | this.u8[e + 1] << 8, offset: this.u8[e + 2] | this.u8[e + 3] << 8, type: this.u8[e + 4], usage: this.u8[e + 6], index: this.u8[e + 7] });
         }
-        this.decls.set(w(0), els); break;
+        this.decls.set(w(0), els); this.vDeclCache.clear(); this.vLayoutCache.clear(); break;
       }
       case Op.SHADER: this.defShader(a); break;
       case Op.FREE: this.free(w(0)); break;
       case Op.RS: if (w(0) < 256) this.rs[w(0)] = w(1); break;
-      case Op.SS: if (w(0) < 20 && w(1) < 14) { this.ss[w(0)][w(1)] = w(2); this.ssKeys[w(0)] = ''; } break;
-      case Op.TEXTURE: if (w(0) < 20) this.tex[w(0)] = w(1); break;
+      case Op.SS: if (w(0) < 20 && w(1) < 14) { this.ss[w(0)][w(1)] = w(2); this.ssKeys[w(0)] = ''; this.g1Dirty = true; } break;
+      case Op.TEXTURE: if (w(0) < 20) { if (this.tex[w(0)] !== w(1)) { this.tex[w(0)] = w(1); this.g1Dirty = true; } } break;
       case Op.VS: this.vs = w(0); break;
       case Op.PS: this.ps = w(0); break;
       case Op.VSC: case Op.PSC: {
@@ -407,6 +386,9 @@ export class Player {
     const rt = (usage & 1) !== 0, depth = (usage & 2) !== 0 || isDepthFmt(fmt);
     let [format, conv] = texFormat(fmt, rt, this.bc);
     if (depth) { format = 'depth24plus-stencil8'; conv = 'none'; }
+    // VP6 video Y/U/V planes are large 2D L8 (fmt 50) textures sampled via .r/.x in the YUV shader.
+    // Uploading them natively as r8unorm avoids 4x RGBA expansion and cuts WebGPU writeTexture IPC by 4x.
+    if (!rt && !depth && !type && fmt === 50 && w >= 320 && h >= 180) { format = 'r8unorm'; conv = 'copy'; }
     if (isBC(format) && ((w & 3) || (h & 3))) { format = 'bgra8unorm'; conv = 'dxt'; }
     if (rt && (format === 'rgba8unorm' || isBC(format))) format = 'bgra8unorm';
     let use = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC;
@@ -414,7 +396,7 @@ export class Player {
     const gpu = this.dev.createTexture({ label: `tex ${id.toString(16)}`, size: [w, h, type ? 6 : 1], mipLevelCount: Math.max(1, levels), format, usage: use });
     const view = depth ? gpu.createView({ dimension: '2d', aspect: 'depth-only', mipLevelCount: 1 }) : gpu.createView({ dimension: type ? 'cube' : '2d' });
     this.texs.set(id, { id, type, w, h, levels: Math.max(1, levels), fmt, usage, gpu, format, conv, view, dim: type ? 2 : 1 });
-    const bpp = isBC(format) ? (format.startsWith('bc1') ? 0.5 : 1) : format.includes('16float') ? (format.startsWith('rgba') ? 8 : format.startsWith('rg') ? 4 : 2) : 4;
+    const bpp = format === 'r8unorm' ? 1 : isBC(format) ? (format.startsWith('bc1') ? 0.5 : 1) : format.includes('16float') ? (format.startsWith('rgba') ? 8 : format.startsWith('rg') ? 4 : 2) : 4;
     this.texBytes.set(id, w * h * (type ? 6 : 1) * bpp * (levels > 1 ? 4 / 3 : 1));
     this.memStats();
   }
@@ -444,48 +426,7 @@ export class Player {
     const pw = bc ? (w + 3) & ~3 : w, y0 = bc ? row0 * 4 : row0;
     const ph = bc ? Math.min(rows * 4, ((h + 3) & ~3) - y0) : Math.min(rows, h - row0);
     if (ph <= 0) return;
-    // VP6 movie path. For cutscene-like frames (few draws) use smooth RGBA overlay and skip
-    // expensive per-plane 720p uploads. For UI/FE_BG frames (many draws) fall back to normal
-    // D3D texture uploads so logo/"Press Any Key" and other UI remain visible.
     const rowsPerImage = bc ? rows * 4 : rows;
-    const srcBytes = pitch * rowsPerImage;
-    const movieLike = !bc && srcBytes >= 128 * 1024 && (w >= 320 && h >= 180) && (conv === 'l8' || conv === 'a8' || conv === 'copy');
-    if (movieLike) {
-      const now = performance.now();
-      // Heuristic (from logs): logo/FE_BG UI frames are low draw (<=30), real menus are high (>80),
-      // cutscenes like career intro sit in the middle (~50) and should use the smooth overlay.
-      if (this.lastFrameDraws > 80) {
-        this.movieUiCooldownUntil = now + 4000; // real menu
-        this.movieLastNewFrameAt = 0;
-      } else if (this.lastFrameDraws > 30) {
-        // cutscene-ish (movie + subtitles/overlays): allow overlay, don't keep UI cooldown latched
-        this.movieUiCooldownUntil = 0;
-      } else {
-        // logo/press-any-key / FE_BG UI: latch cooldown so overlay doesn't pop back in
-        this.movieUiCooldownUntil = now + 4000;
-        this.movieLastNewFrameAt = 0;
-      }
-      const uiMode = this.lastFrameDraws > 80 || now < this.movieUiCooldownUntil;
-      if (!uiMode) {
-        const plane = new Uint8Array(srcBytes);
-        plane.set(this.u8.subarray(src, src + srcBytes));
-        if (w >= 1000) {
-          this.movieY = plane; this.movieW = w; this.movieH = rowsPerImage; this.movieYStride = pitch;
-          this.movieChromaPhase = 'u';
-          this.movieLastNewFrameAt = now;
-          this.movieDirty = !!(this.movieY && this.movieU && this.movieV);
-        } else {
-          if (this.movieChromaPhase === 'u') { this.movieU = plane; this.movieChromaPhase = 'v'; }
-          else { this.movieV = plane; this.movieChromaPhase = 'u'; }
-          this.movieUVStride = pitch;
-          this.movieDirty = !!(this.movieY && this.movieU && this.movieV);
-        }
-        return; // skip slow 720p plane upload
-      }
-      // UI mode: normal upload path (correct for FE_BG + logo/press-any-key UI)
-      if ((this.stats.frames % 30) === 0) console.log('[movie] fallback to slow upload path, lastFrameDraws=', this.lastFrameDraws, 'cooldown=', Math.max(0, this.movieUiCooldownUntil - now)|0, 'ms');
-    }
-
     if (conv === 'copy') {
       this.dev.queue.writeTexture({ texture, mipLevel: mip, origin: [0, y0, layer] }, this.u8, { offset: src, bytesPerRow: pitch, rowsPerImage }, [pw, ph, 1]);
     } else if (conv === 'dxt') {
@@ -583,7 +524,7 @@ export class Player {
   private free(id: number) {
     const t = this.texs.get(id);
     if (t) {
-      this.flushIfUsed(t.gpu); t.gpu.destroy(); this.texs.delete(id);
+      this.flushIfUsed(t.gpu); t.gpu.destroy(); this.texs.delete(id); this.g1Dirty = true;
       for (const k of [...this.g1s.keys()]) if (k.split('|').includes(String(id))) this.g1s.delete(k);
     }
     const b = this.bufs.get(id);
@@ -591,7 +532,7 @@ export class Player {
     const s = this.surfs.get(id);
     if (s) { if (s.own) { this.flushIfUsed(s.own); s.own.destroy(); } this.surfs.delete(id); }
     for (const [k, v] of this.views) if (v.texId === id || k === `${id}`) this.views.delete(k);
-    this.decls.delete(id); this.shaders.delete(id);
+    if (this.decls.delete(id) || this.shaders.delete(id)) { this.vDeclCache.clear(); this.vLayoutCache.clear(); }
     if (t || b) { this.texBytes.delete(id); this.memStats(); }
   }
 
@@ -626,7 +567,7 @@ export class Player {
   }
 
   /** the render targets the state names, as one pass's attachments */
-  private targets(): { cols: (Target | null)[]; depth: Target | null; w: number; h: number } | null {
+  private targets(): { cols: (Target | null)[]; depth: Target | null; w: number; h: number; fmtKey: string } | null {
     const cols: (Target | null)[] = [];
     let w = 0, h = 0;
     for (let i = 0; i < 4; i++) {
@@ -651,7 +592,8 @@ export class Player {
       }
       depth = d;
     }
-    return { cols, depth, w, h };
+    const fmtKey = `${cols[0]?.format ?? ''},${cols[1]?.format ?? ''},${cols[2]?.format ?? ''},${cols[3]?.format ?? ''}`;
+    return { cols, depth, w, h, fmtKey };
   }
 
   private beginPass(clear?: { flags: number; color: GPUColor; z: number; stencil: number }) {
@@ -676,7 +618,7 @@ export class Player {
       depthLoadOp: clear && (clear.flags & 2) ? 'clear' : 'load', depthStoreOp: 'store', depthClearValue: clear?.z ?? 1,
       stencilLoadOp: clear && (clear.flags & 4) ? 'clear' : 'load', stencilStoreOp: 'store', stencilClearValue: clear?.stencil ?? 0 };
     this.pass = enc.beginRenderPass(desc);
-    this.lastPipe = null; this.lastG1 = null; this.lastVx = -1; this.lastSx = -1;
+    this.lastPipe = null; this.lastG1 = null; this.g1Dirty = true; this.lastVx = -1; this.lastSx = -1; this.lastStencilRef = -1; this.lastBlendConst = -1;
     this.passKey = key; this.passTargets = T.cols.filter((c): c is Target => !!c); this.passDepth = T.depth;
     this.lastTargets = T; this.lastRt0 = rt0; this.lastRt1 = this.rt[1]; this.lastRt2 = this.rt[2]; this.lastRt3 = this.rt[3]; this.lastDs = this.ds;
     for (const c of T.cols) if (c) { this.inSubmit.add(c.tex); if (c.texId) this.passTexIds.add(c.texId); }
@@ -790,8 +732,15 @@ export class Player {
     else {
       const [u, v, ww, mag, min, mip, aniso] = key.split(',').map(Number);
       const lin = (f: number) => f >= 2 ? 'linear' : 'nearest';
-      const desc: GPUSamplerDescriptor = { addressModeU: ADDR[u] ?? 'repeat', addressModeV: ADDR[v] ?? 'repeat', addressModeW: ADDR[ww] ?? 'repeat',
-        magFilter: lin(mag), minFilter: lin(min), mipmapFilter: mip >= 2 ? 'linear' : 'nearest', lodMaxClamp: mip === 0 ? 0 : 32 };
+      const wantAniso = (mag === 3 || min === 3) && aniso > 1 && mip !== 0;
+      const desc: GPUSamplerDescriptor = {
+        addressModeU: ADDR[u] ?? 'repeat', addressModeV: ADDR[v] ?? 'repeat', addressModeW: ADDR[ww] ?? 'repeat',
+        magFilter: wantAniso ? 'linear' : lin(mag),
+        minFilter: wantAniso ? 'linear' : lin(min),
+        mipmapFilter: wantAniso || mip >= 2 ? 'linear' : 'nearest',
+        lodMaxClamp: mip === 0 ? 0 : 32,
+        ...(wantAniso ? { maxAnisotropy: Math.min(16, Math.max(1, aniso)) } : {}),
+      };
       s = this.dev.createSampler(desc);
     }
     this.samplers.set(key, s);
@@ -832,8 +781,6 @@ export class Player {
     if (this.debug.skip?.(dn)) return;
     const VS = this.shaders.get(this.vs), PS = this.shaders.get(this.ps);
     if (!VS?.mod || !PS?.mod || VS.kind !== 0 || PS.kind !== 1) { this.stats.skipped++; if (!this.vs || !this.ps) this.note('draws without a vertex or pixel shader (fixed function) skipped'); return; }
-    const els = this.decl ? this.decls.get(this.decl) : this.fvfDecl(this.fvf);
-    if (!els) { this.stats.skipped++; return; }
     let nverts = primVerts(prim, count);
     if (!nverts) return;
     const T = this.beginPass();
@@ -841,31 +788,51 @@ export class Player {
     const pass = this.pass!;
     const R = this.rs;
 
-    // vertex layout: the elements the shader reads, by stream, plus a stride-0 (0,0,0,1) for what the declaration lacks
-    const slots = new Map<number, GPUVertexAttribute[]>(), missing: number[] = [];
-    const consts: Record<string, number> = {};
-    for (let r = 0; r < 16; r++) {
-      const sem = VS.ins[r];
-      if (!(sem & 0x10000)) continue;
-      const usage = sem & 0xFF, index = (sem >> 8) & 0xFF;
-      let e = els.find(x => x.usage === usage && x.index === index);
-      if (!e && usage === 0) e = els.find(x => x.usage === 9 && x.index === index);    // POSITIONT for POSITION
-      if (!e || e.type > 16) { missing.push(r); continue; }
-      const [format, scale, comps, bgra] = VFMT[e.type];
-      if (!slots.has(e.stream)) slots.set(e.stream, []);
-      slots.get(e.stream)!.push({ shaderLocation: r, offset: e.offset, format });
-      consts[`VS${r}`] = scale; consts[`VC${r}`] = comps; consts[`VW${r}`] = bgra ? 1 : 0;
+    // vertex layout: cached by (vs, decl/fvf) and stream strides to avoid per-draw Map/find/JSON.stringify
+    const vdKey = `${this.vs}|${this.decl}|${this.decl ? 0 : this.fvf}`;
+    let vd = this.vDeclCache.get(vdKey);
+    if (!vd) {
+      const els = this.decl ? this.decls.get(this.decl) : this.fvfDecl(this.fvf);
+      if (!els) { this.stats.skipped++; return; }
+      const slots = new Map<number, GPUVertexAttribute[]>(), missing: number[] = [];
+      const consts: Record<string, number> = {};
+      for (let r = 0; r < 16; r++) {
+        const sem = VS.ins[r];
+        if (!(sem & 0x10000)) continue;
+        const usage = sem & 0xFF, index = (sem >> 8) & 0xFF;
+        let e = els.find(x => x.usage === usage && x.index === index);
+        if (!e && usage === 0) e = els.find(x => x.usage === 9 && x.index === index);    // POSITIONT for POSITION
+        if (!e || e.type > 16) { missing.push(r); continue; }
+        const [format, scale, comps, bgra] = VFMT[e.type];
+        if (!slots.has(e.stream)) slots.set(e.stream, []);
+        slots.get(e.stream)!.push({ shaderLocation: r, offset: e.offset, format });
+        consts[`VS${r}`] = scale; consts[`VC${r}`] = comps; consts[`VW${r}`] = bgra ? 1 : 0;
+      }
+      const streams = [...slots.keys()].sort((x, y) => x - y);
+      vd = { streams, slots, missing, consts, baseKey: `${vdKey}|${JSON.stringify(consts)}` };
+      this.vDeclCache.set(vdKey, vd);
     }
-    const streams = [...slots.keys()].sort((x, y) => x - y);
-    const vbl: GPUVertexBufferLayout[] = streams.map(s => {
-      const stride = up ? up.stride : this.st[s].stride;
-      return { arrayStride: stride, attributes: slots.get(s)!, stepMode: 'vertex' as const };
-    });
-    if (missing.length) vbl.push({ arrayStride: 0, attributes: missing.map(r => ({ shaderLocation: r, offset: 0, format: 'float32x4' as const })) });
-    for (const l of vbl) {
-      if (l.arrayStride % 4) { this.stats.skipped++; this.note('a vertex stride that is not a multiple of 4: draw skipped'); return; }
-      for (const at of l.attributes) if (l.arrayStride && at.offset + VSIZE[VFMT.findIndex(f => f[0] === at.format)] > l.arrayStride) { this.stats.skipped++; return; }
+    const { streams, missing, consts } = vd;
+    let vlKey = vdKey;
+    for (let i = 0; i < streams.length; i++) vlKey += `,${up ? up.stride : this.st[streams[i]].stride}`;
+    let vl = this.vLayoutCache.get(vlKey);
+    if (!vl) {
+      const vbl: GPUVertexBufferLayout[] = streams.map(s => {
+        const stride = up ? up.stride : this.st[s].stride;
+        return { arrayStride: stride, attributes: vd!.slots.get(s)!, stepMode: 'vertex' as const };
+      });
+      if (missing.length) vbl.push({ arrayStride: 0, attributes: missing.map(r => ({ shaderLocation: r, offset: 0, format: 'float32x4' as const })) });
+      let valid = true, badStride = false;
+      for (const l of vbl) {
+        if (l.arrayStride % 4) { valid = false; badStride = true; break; }
+        for (const at of l.attributes) if (l.arrayStride && at.offset + VSIZE[VFMT.findIndex(f => f[0] === at.format)] > l.arrayStride) { valid = false; break; }
+        if (!valid) break;
+      }
+      vl = { vbl, key: `${vlKey}|${JSON.stringify(vbl)}|${vd.baseKey}`, valid, badStride };
+      this.vLayoutCache.set(vlKey, vl);
     }
+    if (!vl.valid) { this.stats.skipped++; if (vl.badStride) this.note('a vertex stride that is not a multiple of 4: draw skipped'); return; }
+    const vbl = vl.vbl;
 
     // topology; a fan becomes a list
     const indexed = startIndex >= 0;
@@ -887,29 +854,34 @@ export class Player {
     const ibuf = indexed && !up ? this.bufs.get(this.ib) : undefined;
     const ifmt: GPUIndexFormat = fanIdx ? 'uint32' : up?.idx !== undefined ? (up.i32 ? 'uint32' : 'uint16') : ibuf?.fmt === 102 ? 'uint32' : 'uint16';
 
-    // pipeline state
+    // pipeline state: flat key from raw D3D9 state integers (no per-draw JSON.stringify or object allocations)
     const blend = R[27] !== 0, sepA = R[206] !== 0;
-    const cw = [R[168], R[190], R[191], R[192]];
-    const blendS: GPUBlendState | undefined = blend ? {
-      color: { srcFactor: BLEND[R[19]] ?? 'one', dstFactor: BLEND[R[20]] ?? 'zero', operation: BLENDOP[R[171]] ?? 'add' },
-      alpha: sepA ? { srcFactor: BLEND[R[207]] ?? 'one', dstFactor: BLEND[R[208]] ?? 'zero', operation: BLENDOP[R[209]] ?? 'add' }
-                  : { srcFactor: BLEND[R[19]] ?? 'one', dstFactor: BLEND[R[20]] ?? 'zero', operation: BLENDOP[R[171]] ?? 'add' } } : undefined;
-    if (blendS) for (const c of [blendS.color, blendS.alpha]) {
-      if (c.operation === 'min' || c.operation === 'max') { c.srcFactor = 'one'; c.dstFactor = 'one'; }
-      // a colour factor in the alpha equation means its alpha
-      const toA = (f: GPUBlendFactor | undefined): GPUBlendFactor => f === 'src' ? 'src-alpha' : f === 'one-minus-src' ? 'one-minus-src-alpha' : f === 'dst' ? 'dst-alpha' : f === 'one-minus-dst' ? 'one-minus-dst-alpha' : (f ?? 'one');
-      if (c === blendS.alpha) { c.srcFactor = toA(c.srcFactor); c.dstFactor = toA(c.dstFactor); }
-    }
     const depthOn = !!T.depth && R[7] !== 0, stencilOn = !!T.depth && R[52] !== 0;
-    const cull = R[22] === 1 ? 'none' : 'back', front: GPUFrontFace = R[22] === 2 ? 'ccw' : 'cw';
-    const sf = (f: number, fa: number, zf: number, p: number): GPUStencilFaceState => ({ compare: CMP[f] ?? 'always', failOp: STENCILOP[fa] ?? 'keep', depthFailOp: STENCILOP[zf] ?? 'keep', passOp: STENCILOP[p] ?? 'keep' });
-    const front_s = sf(R[56], R[53], R[54], R[55]), back_s = R[185] ? sf(R[189], R[186], R[187], R[188]) : front_s;
-    const fmts = T.cols.map(c => c?.format ?? null);
-    const key = [this.vs, this.ps, JSON.stringify(vbl), topo, strip ? ifmt : '', blendS ? JSON.stringify(blendS) : '-', cw.join(','), fmts.join(','),
-      T.depth ? `${depthOn ? 1 : 0}${R[14] ? 1 : 0}${R[23]}${stencilOn ? JSON.stringify([front_s, back_s, R[58], R[59]]) : ''}` : 'nd', cull, front,
-      JSON.stringify(consts)].join('|');
+    const key =
+      `${this.vs}|${this.ps}|${vl.key}|${topo}|${strip ? ifmt : ''}|` +
+      (blend ? `${R[19]},${R[20]},${R[171]}${sepA ? `,${R[207]},${R[208]},${R[209]}` : ''}` : '-') +
+      `|${R[168] & 15},${R[190] & 15},${R[191] & 15},${R[192] & 15}|${T.fmtKey}|` +
+      (T.depth
+        ? `${depthOn ? 1 : 0}${R[14] ? 1 : 0}${R[23]}` +
+          (stencilOn ? `,${R[56]},${R[53]},${R[54]},${R[55]},${R[58] & 0xFF},${R[59] & 0xFF}${R[185] ? `,${R[189]},${R[186]},${R[187]},${R[188]}` : ''}` : '')
+        : 'nd') +
+      `|${R[22]}`;
     let pipe = this.pipes.get(key);
     if (pipe === undefined) {
+      const cw = [R[168], R[190], R[191], R[192]];
+      const blendS: GPUBlendState | undefined = blend ? {
+        color: { srcFactor: BLEND[R[19]] ?? 'one', dstFactor: BLEND[R[20]] ?? 'zero', operation: BLENDOP[R[171]] ?? 'add' },
+        alpha: sepA ? { srcFactor: BLEND[R[207]] ?? 'one', dstFactor: BLEND[R[208]] ?? 'zero', operation: BLENDOP[R[209]] ?? 'add' }
+                    : { srcFactor: BLEND[R[19]] ?? 'one', dstFactor: BLEND[R[20]] ?? 'zero', operation: BLENDOP[R[171]] ?? 'add' } } : undefined;
+      if (blendS) for (const c of [blendS.color, blendS.alpha]) {
+        if (c.operation === 'min' || c.operation === 'max') { c.srcFactor = 'one'; c.dstFactor = 'one'; }
+        const toA = (f: GPUBlendFactor | undefined): GPUBlendFactor => f === 'src' ? 'src-alpha' : f === 'one-minus-src' ? 'one-minus-src-alpha' : f === 'dst' ? 'dst-alpha' : f === 'one-minus-dst' ? 'one-minus-dst-alpha' : (f ?? 'one');
+        if (c === blendS.alpha) { c.srcFactor = toA(c.srcFactor); c.dstFactor = toA(c.dstFactor); }
+      }
+      const cull = R[22] === 1 ? 'none' : 'back', front: GPUFrontFace = R[22] === 2 ? 'ccw' : 'cw';
+      const sf = (f: number, fa: number, zf: number, p: number): GPUStencilFaceState => ({ compare: CMP[f] ?? 'always', failOp: STENCILOP[fa] ?? 'keep', depthFailOp: STENCILOP[zf] ?? 'keep', passOp: STENCILOP[p] ?? 'keep' });
+      const front_s = sf(R[56], R[53], R[54], R[55]), back_s = R[185] ? sf(R[189], R[186], R[187], R[188]) : front_s;
+      const fmts = T.cols.map(c => c?.format ?? null);
       const layout = this.plLayout(PS.samp, VS.vsamp);
       this.dev.pushErrorScope('validation');
       const tp = performance.now();
@@ -933,31 +905,38 @@ export class Player {
 
     // a dynamic buffer (rewritten after a draw used it) is drawn from a copy of the vertices this draw reads, in the
     // ring: every stream then, numbered from the draw's first vertex (relV); a dynamic index buffer likewise
-    const relV = !up && streams.some(s => this.bufs.get(this.st[s].buf)?.dyn);
+    let relV = false;
+    if (!up) {
+      for (let i = 0; i < streams.length; i++) {
+        if (this.bufs.get(this.st[streams[i]].buf)?.dyn) { relV = true; break; }
+      }
+    }
     const vfirst = relV ? (indexed ? base + minIdx : start) : 0;
     const vcount = relV ? (indexed ? numV : nverts) : 0;
     const relI = !up && !fanIdx && indexed && !!ibuf?.dyn;
     const isz = ifmt === 'uint32' ? 4 : 2;
     let need = (up ? up.n + (up.ib ?? 0) + 64 : 0) + (fanIdx ? fanIdx.byteLength + 8 : 0) + (relI ? nverts * isz + 8 : 0);
-    if (relV) for (const s of streams) need += vcount * this.st[s].stride + 8;
+    if (relV) for (let i = 0; i < streams.length; i++) need += vcount * this.st[streams[i]].stride + 8;
     if (need > this.VBUF) { this.stats.skipped++; return; }
     // uniforms: the constant banks when they changed, the draw's own block always
     if (this.uoff + 8448 + 768 > this.UBUF || this.voff + need > this.VBUF) {
       this.submit(); this.beginPass();
     }
-    const ualloc = (bytes: Uint8Array) => { const o = this.uoff; this.ustage.set(bytes, o); this.uoff = (o + bytes.length + 255) & ~255; return o; };
-    if (this.vkOff < 0) this.vkOff = ualloc(this.vkU8);
-    if (this.pkOff < 0) this.pkOff = ualloc(this.pkU8);
+    if (this.vkOff < 0) this.vkOff = this.ualloc(this.vkU8);
+    if (this.pkOff < 0) this.pkOff = this.ualloc(this.pkU8);
     this.dkf[160] = this.vp[2]; this.dkf[161] = this.vp[3]; this.dkf[162] = 1; this.dkf[163] = 0;
     this.dkf[164] = R[15] ? (R[24] & 255) / 255 : 0; this.dkf[165] = R[15] ? R[25] : 8;
-    const dkOff = ualloc(this.dkU8);
+    const dkOff = this.ualloc(this.dkU8);
     const p2 = this.pass!;
     void pass;
     if (pipe !== this.lastPipe) { p2.setPipeline(pipe); this.lastPipe = pipe; }
     this.dynOff[0] = this.vkOff; this.dynOff[1] = this.pkOff; this.dynOff[2] = dkOff;
     p2.setBindGroup(0, this.g0, this.dynOff);
-    const bg1 = this.g1(PS.samp, VS.vsamp);
-    if (bg1 !== this.lastG1) { p2.setBindGroup(1, bg1); this.lastG1 = bg1; }
+    if (this.g1Dirty || !this.lastG1 || PS.samp !== this.lastSamp || VS.vsamp !== this.lastVsamp) {
+      const bg1 = this.g1(PS.samp, VS.vsamp);
+      if (bg1 !== this.lastG1) { p2.setBindGroup(1, bg1); this.lastG1 = bg1; }
+      this.lastSamp = PS.samp; this.lastVsamp = VS.vsamp; this.g1Dirty = false;
+    }
     // viewport and scissor, inside the target as WebGPU requires
     const vx = Math.max(0, Math.min(this.vp[0], T.w - 1)), vy = Math.max(0, Math.min(this.vp[1], T.h - 1));
     const vw = Math.max(1, Math.min(this.vp[2], T.w - vx)), vh = Math.max(1, Math.min(this.vp[3], T.h - vy));
@@ -974,8 +953,14 @@ export class Player {
       p2.setScissorRect(sx, sy, sw, sh);
       this.lastSx = sx; this.lastSy = sy; this.lastSw = sw; this.lastSh = sh;
     }
-    if (stencilOn) p2.setStencilReference(R[57] & 0xFF);
-    if (blendS) p2.setBlendConstant({ r: (R[193] >>> 16 & 255) / 255, g: (R[193] >>> 8 & 255) / 255, b: (R[193] & 255) / 255, a: (R[193] >>> 24) / 255 });
+    if (stencilOn) {
+      const sr = R[57] & 0xFF;
+      if (sr !== this.lastStencilRef) { p2.setStencilReference(sr); this.lastStencilRef = sr; }
+    }
+    if (blend && R[193] !== this.lastBlendConst) {
+      p2.setBlendConstant({ r: (R[193] >>> 16 & 255) / 255, g: (R[193] >>> 8 & 255) / 255, b: (R[193] & 255) / 255, a: (R[193] >>> 24) / 255 });
+      this.lastBlendConst = R[193];
+    }
     // vertex buffers
     let slot = 0;
     for (const s of streams) {
@@ -1019,7 +1004,14 @@ export class Player {
         p2.drawIndexed(nverts, 1, startIndex, base - vfirst);
       }
     } else p2.draw(nverts, 1, relV ? 0 : start);
-    this.stats.draws++; this.frameDraws++;
+    this.stats.draws++;
+  }
+
+  private ualloc(bytes: Uint8Array): number {
+    const o = this.uoff;
+    this.ustage.set(bytes, o);
+    this.uoff = (o + bytes.length + 255) & ~255;
+    return o;
   }
 
   private plLayout(samp: number, vsamp: number): GPUPipelineLayout {
@@ -1086,74 +1078,18 @@ export class Player {
     return bg;
   }
 
-  private movieEnsurePipe() {
-    if (this.moviePipe) return;
-    const mod = this.dev.createShaderModule({ code: `
-      struct V { @builtin(position) p: vec4f, @location(0) uv: vec2f }
-      @vertex fn vs(@builtin(vertex_index) i: u32) -> V {
-        var pos = array<vec2f,4>(vec2f(-1,-1),vec2f(1,-1),vec2f(-1,1),vec2f(1,1));
-        var uv = array<vec2f,4>(vec2f(0,0),vec2f(1,0),vec2f(0,1),vec2f(1,1));
-        var o:V; o.p=vec4f(pos[i],0.0,1.0); o.uv=uv[i]; return o;
-      }
-      @group(0) @binding(0) var t: texture_2d<f32>;
-      @group(0) @binding(1) var smp: sampler;
-      @fragment fn fs(v:V)->@location(0) vec4f { return textureSample(t,smp,v.uv); }
-    `});
-    this.moviePipe = this.dev.createRenderPipeline({ layout:'auto', vertex:{module:mod,entryPoint:'vs'}, fragment:{module:mod,entryPoint:'fs',targets:[{format:this.canvasFormat}]}, primitive:{topology:'triangle-strip'} });
-    this.movieSamp = this.dev.createSampler({magFilter:'linear',minFilter:'linear'});
-  }
-  private movieUploadFrame() {
-    if (!this.movieDirty || !this.movieY || !this.movieU || !this.movieV || !this.movieW || !this.movieH) return;
-    const w=this.movieW,h=this.movieH,size=w*h*4;
-    if (!this.movieRgba || this.movieRgba.length < size) this.movieRgba = new Uint8Array(size);
-    const out=this.movieRgba,Y=this.movieY,U=this.movieU,V=this.movieV,ys=this.movieYStride||w,us=this.movieUVStride||(w>>1);
-    for (let y=0;y<h;y++){
-      const yRow=y*ys,uRow=(y>>1)*us,vRow=(y>>1)*us,outRow=y*w*4;
-      for (let x=0;x<w;x++){
-        const yy=Y[yRow+x]-16, uu=U[uRow+(x>>1)]-128, vv=V[vRow+(x>>1)]-128;
-        let r=(298*yy + 409*vv + 128)>>8; let g=(298*yy - 100*uu - 208*vv + 128)>>8; let b=(298*yy + 516*uu + 128)>>8;
-        const o=outRow+x*4; out[o]=r<0?0:r>255?255:r; out[o+1]=g<0?0:g>255?255:g; out[o+2]=b<0?0:b>255?255:b; out[o+3]=255;
-      }
-    }
-    if (!this.movieTex || this.movieTex.width!==w || this.movieTex.height!==h) {
-      this.movieTex?.destroy();
-      this.movieTex = this.dev.createTexture({size:[w,h],format:'rgba8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT});
-      this.movieView = this.movieTex.createView();
-      this.movieBind = null;
-    }
-    this.dev.queue.writeTexture({texture:this.movieTex}, out, {bytesPerRow:w*4}, [w,h,1]);
-    this.movieDirty = false;
-  }
-  private movieDraw(cur: GPUTextureView) {
-    const now = performance.now();
-    if (!this.movieView || now - this.movieLastNewFrameAt > 500) return;
-    // Never cover UI/logo/press-any-key (FE_BG or menus draw many things).
-    if (this.lastFrameDraws > 80 || now < this.movieUiCooldownUntil) return;
-    this.movieEnsurePipe();
-    if (!this.movieBind) this.movieBind = this.dev.createBindGroup({layout:this.moviePipe!.getBindGroupLayout(0), entries:[{binding:0,resource:this.movieView},{binding:1,resource:this.movieSamp!}]});
-    const enc=this.dev.createCommandEncoder();
-    const pass=enc.beginRenderPass({colorAttachments:[{view:cur,loadOp:'load',storeOp:'store'}]});
-    pass.setPipeline(this.moviePipe!); pass.setBindGroup(0,this.movieBind); pass.draw(4); pass.end();
-    this.dev.queue.submit([enc.finish()]);
-  }
-
   // ---- frames ----
   private frame(w: number, h: number) {
     this.endPass();
     const bb = this.target(this.bb);
-    let curView: GPUTextureView | null = null;
     if (bb && this.ctx) {
       const canvas = this.ctx.canvas as HTMLCanvasElement;
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       const cur = this.ctx.getCurrentTexture();
-      curView = cur.createView();
       this.quad({ cols: [], w, h }, [0, 0, w, h], { view: bb.view, uv: [0, 0, 1, 1], linear: false }, { r: 0, g: 0, b: 0, a: 1 }, 'copy',
-        { tex: cur, view: curView, w: cur.width, h: cur.height, format: this.canvasFormat, key: 'canvas', texId: 0 });
+        { tex: cur, view: cur.createView(), w: cur.width, h: cur.height, format: this.canvasFormat, key: 'canvas', texId: 0 });
     }
     this.submit();
-    if (curView) { try { this.movieUploadFrame(); this.movieDraw(curView); } catch (e) { this.note(`movie overlay: ${e}`); } }
-    this.lastFrameDraws = this.frameDraws;
-    this.frameDraws = 0;
     this.inFlight++;
     this.stats.inFlight = this.inFlight;
     void this.dev.queue.onSubmittedWorkDone().then(() => {

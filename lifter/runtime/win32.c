@@ -721,8 +721,15 @@ static struct { const char *name; uint32_t def; } const k_reg_defaults[] = {
     { "g_PerformanceLevel", 5 },
     { "g_Width", 1280 },
     { "g_Height", 720 },
-    { "g_CarLodLevel", 1 },
-    { "g_ShadowEnable", 2 },
+    { "g_Refresh", 60 },
+    { "g_CarLodLevel", 2 },
+    { "g_CarEffects", 1 },
+    { "g_CarDamageDetail", 2 },
+    { "g_WorldLodLevel", 2 },
+    { "g_WorldFXLevel", 3 },
+    { "g_TextureFiltering", 2 },
+    { "g_ShaderDetailLevel", 3 },
+    { "g_ShadowEnable", 1 },
     { "g_SmokeEnable", 1 },
     { "g_RoadReflectionEnable", 0 },
     { NULL, 0 }
@@ -736,6 +743,13 @@ static void reg_path(char *out, size_t n) {
     char cwd[400];
     if (!getcwd(cwd, sizeof cwd)) snprintf(cwd, sizeof cwd, ".");
     snprintf(out, n, "%s%ssavedata/registry.txt", cwd, cwd[0] && cwd[strlen(cwd) - 1] == '/' ? "" : "/");
+}
+static void reg_save(void);
+static int reg_is_stale_gfx(const char *nm) {
+    return !strcasecmp(nm, "g_WorldFXLevel") || !strcasecmp(nm, "g_WorldLodLevel") ||
+           !strcasecmp(nm, "g_ShaderDetailLevel") || !strcasecmp(nm, "g_CarEffects") ||
+           !strcasecmp(nm, "g_ShadowEnable") || !strcasecmp(nm, "g_RoadReflectionEnable") ||
+           !strcasecmp(nm, "g_Width") || !strcasecmp(nm, "g_Height") || !strcasecmp(nm, "FirstTime");
 }
 static void reg_load(void) {
     if (g_nreg >= 0) return;
@@ -753,6 +767,21 @@ static void reg_load(void) {
         g_nreg++;
     }
     fclose(f);
+    /* One-time migration (ps_gfx_ver=2): drop stale graphics/resolution keys from
+     * older builds (e.g. g_WorldFXLevel=1 / 800x600) while keeping career saves intact. */
+    uint32_t ver = 0;
+    for (int i = 0; i < g_nreg; i++) if (!strcasecmp(g_reg[i].name, "ps_gfx_ver")) { ver = g_reg[i].val; break; }
+    if (g_nreg > 0 && ver < 2u) {
+        int out = 0;
+        for (int i = 0; i < g_nreg; i++) {
+            if (!strcasecmp(g_reg[i].name, "ps_gfx_ver") || reg_is_stale_gfx(g_reg[i].name)) continue;
+            if (out != i) g_reg[out] = g_reg[i];
+            out++;
+        }
+        g_nreg = out;
+        if (g_nreg < REG_MAX) { memcpy(g_reg[g_nreg].name, "ps_gfx_ver", 11); g_reg[g_nreg].val = 2u; g_nreg++; }
+        reg_save();
+    }
 }
 static void reg_save(void) {
     char path[512], tmp[520];
@@ -765,6 +794,20 @@ static void reg_save(void) {
 }
 /* A DWORD setting: 1 and *v when it is set or has a default */
 static int reg_get(const char *name, uint32_t *v) {
+    /* Allow launcher/host env vars (NFSU2_WIDTH / NFSU2_HEIGHT) to set resolution. */
+    if (!strcasecmp(name, "g_Width")) {
+        const char *ew = getenv("NFSU2_WIDTH");
+        if (ew && *ew) {
+            long w = strtol(ew, NULL, 10);
+            if (w >= 640 && w <= 8192) { *v = (uint32_t)w; return 1; }
+        }
+    } else if (!strcasecmp(name, "g_Height")) {
+        const char *eh = getenv("NFSU2_HEIGHT");
+        if (eh && *eh) {
+            long h = strtol(eh, NULL, 10);
+            if (h >= 480 && h <= 8192) { *v = (uint32_t)h; return 1; }
+        }
+    }
     pthread_mutex_lock(&g_reg_lock);
     reg_load();
     int found = 0;
@@ -804,10 +847,10 @@ static void reg_set(const char *name, uint32_t v) {
 static const struct { const char *name; uint32_t off, def; int capped; } k_gfx[] = {
     { "g_CarDamageDetail",   0x60, 2, 1 },   /* Off, Low, High */
     { "g_TextureFiltering",  0x50, 2, 1 },   /* Bilinear, Trilinear, Anisotropic */
-    { "g_WorldLodLevel",     0x2c, 2, 0 },   /* World detail */
-    { "g_WorldFXLevel",      0x34, 1, 0 },   /* Low: good lighting without heavy postfx passes */
-    { "g_CarEffects",        0x38, 2, 0 },
-    { "g_ShaderDetailLevel", 0x58, 3, 0 },
+    { "g_WorldLodLevel",     0x2c, 2, 0 },   /* High world detail: keeps sky dome rendering */
+    { "g_WorldFXLevel",      0x34, 3, 0 },   /* High world FX: required for sky dome/clouds (motion blur is disabled in d3dx_effect.c) */
+    { "g_CarEffects",        0x38, 1, 0 },   /* Medium car effects: avoids 6-face cubemap re-render every frame */
+    { "g_ShaderDetailLevel", 0x58, 3, 0 },   /* High shaders: required for sky dome shader */
     { "ps_gfx_00",           0x00, 2, 0 },   /* set with the rows above */
     { "ps_gfx_0c",           0x0c, 1, 0 },
     { "ps_gfx_18",           0x18, 1, 0 },
@@ -2809,7 +2852,9 @@ int win32_call(CPU *c, uint32_t idx) {
     } else if (str_eq(n, "DefWindowProcA")) {
         r = 0;
     } else if (str_eq(n, "GetClientRect") || str_eq(n, "GetWindowRect")) {
-        if (A(1)) { MR32(A(1)) = 0; MR32(A(1) + 4) = 0; MR32(A(1) + 8) = 640; MR32(A(1) + 12) = 480; }
+        uint32_t rw = 1280, rh = 720;
+        reg_get("g_Width", &rw); reg_get("g_Height", &rh);
+        if (A(1)) { MR32(A(1)) = 0; MR32(A(1) + 4) = 0; MR32(A(1) + 8) = rw; MR32(A(1) + 12) = rh; }
         r = 1;
     } else if (str_eq(n, "PostQuitMessage")) {
         wm_push(0x0012u, A(0), 0u);     /* WM_QUIT */

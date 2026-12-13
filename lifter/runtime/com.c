@@ -66,7 +66,12 @@ static uint32_t com_alloc(uint32_t n) {
     if (n > COM_MAX - COM_BASE) return 0;
     n = (n + 15u) & ~15u;
     pthread_mutex_lock(&g_com_lock);
-    if ((uint64_t)g_com_ptr + n > COM_MAX) { pthread_mutex_unlock(&g_com_lock); return 0; }
+    if ((uint64_t)g_com_ptr + n > COM_MAX) {
+        pthread_mutex_unlock(&g_com_lock);
+        static int warned;
+        if (!warned++) fprintf(stderr, "com: COM region exhausted (%u bytes requested), falling back to guest heap\n", n);
+        return gh_alloc(n ? n : 16u, 1, 16);
+    }
     uint32_t p = g_com_ptr;
     g_com_ptr += n;
     mem_commit(p, n);
@@ -560,13 +565,13 @@ int com_call(CPU *c, uint32_t magic) {
             r = 1;
         } else if (!strcmp(nm, "GetAdapterModeCount")) {
             uint32_t fmt = COM_A(2);
-            r = (fmt == 22 || fmt == 0) ? 5u : 0u;
+            r = (fmt == 22 || fmt == 0) ? 6u : 0u;
         } else if (!strcmp(nm, "EnumAdapterModes")) {
             static const struct { uint32_t w, h; } modes[] = {
-                { 800, 600 }, { 1024, 768 }, { 1280, 720 }, { 1600, 900 }, { 1920, 1080 },
+                { 800, 600 }, { 1024, 768 }, { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 },
             };
             uint32_t fmt = COM_A(2), idx = COM_A(3), pm = COM_A(4);
-            if ((fmt != 22 && fmt != 0) || idx >= 5u) {
+            if ((fmt != 22 && fmt != 0) || idx >= 6u) {
                 r = 0x8876086Cu; /* D3DERR_INVALIDCALL */
             } else {
                 if (pm) {
@@ -595,8 +600,8 @@ int com_call(CPU *c, uint32_t magic) {
             /* D3DPRESENT_PARAMETERS: BackBufferWidth, BackBufferHeight first */
             if (COM_A(5) && mem_is_committed(COM_A(5) + 4) && MR32(COM_A(5)) && MR32(COM_A(5)) <= 8192 &&
                 MR32(COM_A(5) + 4) && MR32(COM_A(5) + 4) <= 8192) { g_bb_w = MR32(COM_A(5)); g_bb_h = MR32(COM_A(5) + 4); }
-            fprintf(stderr, "com: CreateDevice pp=0x%08x [pp]=0x%08x (0xac6ed4=0x%08x)\n",
-                    pp, (pp && mem_is_committed(pp)) ? MR32(pp) : 0, MR32(0xac6ed4));
+            fprintf(stderr, "com: CreateDevice pp=0x%08x [pp]=0x%08x bb=%ux%u (0xac6ed4=0x%08x)\n",
+                    pp, (pp && mem_is_committed(pp)) ? MR32(pp) : 0, g_bb_w, g_bb_h, MR32(0xac6ed4));
             if (pp && mem_is_committed(pp)) MR32(pp) = g_dev;
             if (mem_is_committed(0x00bfc10c)) MR32(0x00bfc10c) = g_dev;
             if (mem_is_committed(0x00ac6ed4)) {
@@ -631,12 +636,18 @@ int com_call(CPU *c, uint32_t magic) {
         } else if (!strcmp(nm, "CreateTexture")) {
             /* (this, Width, Height, Levels, Usage, Format, Pool, ppTexture, pSharedHandle) */
             uint32_t pp = COM_A(7);
-            if (pp && mem_is_committed(pp) && (MR32(pp) = tex_new(IF_TEX, COM_A(1), COM_A(2), COM_A(3), COM_A(5), 1))) MR32(MR32(pp) + R_USAGE) = COM_A(4);
+            uint32_t tex = tex_new(IF_TEX, COM_A(1), COM_A(2), COM_A(3), COM_A(5), 1);
+            if (!tex) { r = E_OUTOFMEM; goto out; }
+            MR32(tex + R_USAGE) = COM_A(4);
+            if (pp && mem_is_committed(pp)) MR32(pp) = tex;
             r = 0;
         } else if (!strcmp(nm, "CreateCubeTexture")) {
             /* (this, EdgeLength, Levels, Usage, Format, Pool, ppCubeTexture, pSharedHandle) */
             uint32_t pp = COM_A(6);
-            if (pp && mem_is_committed(pp) && (MR32(pp) = tex_new(IF_CUBETEX, COM_A(1), COM_A(1), COM_A(2), COM_A(4), 6))) MR32(MR32(pp) + R_USAGE) = COM_A(3);
+            uint32_t tex = tex_new(IF_CUBETEX, COM_A(1), COM_A(1), COM_A(2), COM_A(4), 6);
+            if (!tex) { r = E_OUTOFMEM; goto out; }
+            MR32(tex + R_USAGE) = COM_A(3);
+            if (pp && mem_is_committed(pp)) MR32(pp) = tex;
             r = 0;
         } else if (!strcmp(nm, "CreateVertexBuffer") || !strcmp(nm, "CreateIndexBuffer")) {
             /* (this, Length, Usage, FVF|Format, Pool, ppBuffer, pSharedHandle) */
@@ -984,7 +995,7 @@ int com_call(CPU *c, uint32_t magic) {
             /* DSBUFFERDESC: dwSize, dwFlags, dwBufferBytes, dwReserved, lpwfxFormat */
             uint32_t len = (desc && mem_is_committed(desc)) ? MR32(desc + 8) : 0;
             if (len == 0) len = 0x10000;     /* the primary buffer has no size of its own */
-            uint32_t obj = com_new(IF_DSBUF, 64), buf = obj ? com_alloc(len) : 0;
+            uint32_t obj = com_new(IF_DSBUF, 64), buf = obj ? res_alloc(len) : 0;
             if (!buf) { r = E_OUTOFMEM; goto out; }
             MR32(obj + 4) = buf;
             MR32(obj + 8) = len;

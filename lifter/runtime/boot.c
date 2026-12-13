@@ -1312,8 +1312,21 @@ int main(int argc, char **argv) {
         if (rp) {
             mem_commit(rp, 0x84);
             if (mem_is_committed(0x00990598)) {
+                /* Patch the 3 performance-tier RenderParams templates (0x00990598, stride 0x84)
+                 * with the requested display resolution so 0x0070e23e initializes all 33 fields
+                 * (including sky dome / lighting) while keeping our target resolution instead of 640x480/800x600. */
+                uint32_t tw = 1280, th = 720;
+                const char *ew = getenv("NFSU2_WIDTH"), *eh = getenv("NFSU2_HEIGHT");
+                if (ew && *ew) { long v = strtol(ew, NULL, 10); if (v >= 640 && v <= 8192) tw = (uint32_t)v; }
+                if (eh && *eh) { long v = strtol(eh, NULL, 10); if (v >= 480 && v <= 8192) th = (uint32_t)v; }
+                for (uint32_t t = 0; t < 3u; t++) {
+                    uint32_t base = 0x00990598u + t * 0x84u;
+                    MR32(base + 0x6cu) = tw;
+                    MR32(base + 0x70u) = th;
+                    MR32(base + 0x74u) = 60u;
+                }
                 memcpy(g_mem + rp, g_mem + 0x00990598, 0x84);
-                fprintf(stderr, "boot: RenderParams 0x%08x initialized from template 0x00990598\n", rp);
+                fprintf(stderr, "boot: RenderParams 0x%08x initialized from template 0x00990598 (%ux%u)\n", rp, tw, th);
             }
         }
     }

@@ -1,0 +1,90 @@
+name: Bug Report
+description: Report a gameplay, graphics, audio, input, save, or crash issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please include your browser console logs so we can track it down quickly.
+        **Do not attach copyrighted game binaries, data files, or DLLs.**
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly (where in the game it happened: intro, menu, garage, race, exiting event, etc.).
+      placeholder: e.g. When exiting a race event back to career, the game froze with an error.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the launcher and click Launch Game
+        2. Start a race at Willow Springs
+        3. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Chrome / Chromium
+        - Edge
+        - Brave
+        - Firefox
+        - Safari
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating System & GPU
+      description: e.g. Windows 11 (RTX 3060), Linux (Intel Xe), macOS 15 (M2)
+      placeholder: Windows 11 / Linux / macOS + GPU model
+    validations:
+      required: true
+
+  - type: dropdown
+    id: input_device
+    attributes:
+      label: Input Device
+      options:
+        - Keyboard & Mouse
+        - Xbox Controller
+        - PlayStation Controller
+        - Other Controller
+    validations:
+      required: false
+
+  - type: textarea
+    id: console_logs
+    attributes:
+      label: Browser Console Logs
+      description: Press `Ctrl+Shift+I` (`Cmd+Option+I` on Mac) → **Console** tab, and paste the last 30–50 lines (especially `[gpu] adapter ...` and any red errors).
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots / Performance Info
+      description: Optional screenshots or numbers from `?perf=1` HUD (FPS, `pump`, `draws`, `errors`).
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Asset Policy
+      options:
+        - label: I confirm I have not attached any copyrighted game files, binaries, or DLLs.
+          required: true
