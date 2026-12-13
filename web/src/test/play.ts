@@ -36,6 +36,7 @@ import { attachRenderer, type Renderer } from '../gpu/index';
 import { attachNet } from '../net/index';
 import { attachNetWorker } from '../net/remote';
 import { mainBurn } from './burn';
+import { createQuickMenu } from './quick-menu';
 const q = new URLSearchParams(location.search);
 const log = (s: string) => console.log(s);
 const autoRes = (): [number, number] => {
@@ -252,11 +253,42 @@ const net = q.has('net') ? (q.get('networker') === '0' ? attachNet : attachNetWo
 (globalThis as any).nfsu2Net = net;
 mainBurn(q, log);
 // Audio: ring registered as host kind 2; first click/key starts AudioContext.
+let audioCtx: AudioContext | null = null;
+let perfEl: HTMLDivElement | null = null;
+let perfVisible = q.has('perf') && q.get('perf') !== '0';
+let releaseGameKeys: (() => void) | null = null;
+const ensurePerfEl = () => {
+  if (!perfEl) {
+    perfEl = document.createElement('div');
+    perfEl.id = 'perf';
+    perfEl.style.cssText = 'position:fixed;top:8px;left:8px;z-index:50;padding:7px 9px;border-radius:6px;background:rgba(0,0,0,.72);color:#9f9;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;pointer-events:none;text-shadow:0 0 2px #000';
+    document.body.append(perfEl);
+  }
+  perfEl.style.display = perfVisible ? 'block' : 'none';
+  return perfEl;
+};
+if (perfVisible) ensurePerfEl();
+const quickMenu = createQuickMenu({
+  canvas,
+  currentW: W,
+  currentH: H,
+  explicitRes: q.has('w') && q.has('h'),
+  initialPerf: perfVisible,
+  getAudioCtx: () => audioCtx,
+  onTogglePerf: (show) => {
+    perfVisible = show;
+    ensurePerfEl();
+  },
+  onOpenChange: (isOpen) => {
+    if (isOpen) releaseGameKeys?.();
+  },
+});
 if (q.get('mute') !== '1') {
   const { attachAudio } = await import('../audio/index');
   void attachAudio(p, { log }).then(audio => {
     (globalThis as any).prostreetAudio = () => audio.status();
     const ctx = audio.context;
+    audioCtx = ctx;
     if (ctx && ctx.state !== 'running') {
       const pill = document.createElement('button');
       pill.type = 'button';
@@ -314,9 +346,11 @@ void p.registered(9).then(({ ptr }) => {
   const padDown = new Set<number>();
   const syncKey = (i: number) => set(i, kbDown.has(i) || padDown.has(i));
   const dikOf = (code: string) => DIK[keyMap[code] ?? code] ?? 0;
+  releaseGameKeys = () => { kbDown.clear(); padDown.clear(); views(); keys.subarray(0, 264).fill(0); };
   addEventListener('keydown', (e: KeyboardEvent) => {
+    if (quickMenu.isOpen()) return;
     const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
     const k = dikOf(e.code);
     if (k) { kbDown.add(k); syncKey(k); }
     if (e.key === 'Backspace') postChar(8);
@@ -325,12 +359,13 @@ void p.registered(9).then(({ ptr }) => {
     if (k) e.preventDefault();
   });
   addEventListener('keyup', (e: KeyboardEvent) => {
+    if (quickMenu.isOpen()) return;
     const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
     const k = dikOf(e.code); if (k) { kbDown.delete(k); syncKey(k); e.preventDefault(); }
   });
-  addEventListener('blur', () => { kbDown.clear(); padDown.clear(); views(); keys.subarray(0, 264).fill(0); });
-  canvas.addEventListener('mousedown', (e: MouseEvent) => set(256 + Math.min(e.button, 7), true));
+  addEventListener('blur', () => { releaseGameKeys?.(); });
+  canvas.addEventListener('mousedown', (e: MouseEvent) => { if (!quickMenu.isOpen()) set(256 + Math.min(e.button, 7), true); });
   addEventListener('mouseup', (e: MouseEvent) => set(256 + Math.min(e.button, 7), false));
   const nextPad = new Set<number>();
   const pollGamepads = () => {
@@ -418,12 +453,6 @@ if (usePsGpu) {
       pl.onWorkDone = () => { if (pl.hasPending()) schedulePump(); };
       // ?perf: the split of each frame's page-thread cost, so a stutter can be attributed (pump/encode vs
       // texture uploads vs pipeline creation vs waiting on the GPU) without opening DevTools.
-      const perf = q.has('perf') && q.get('perf') !== '0' ? document.createElement('div') : null;
-      if (perf) {
-        perf.id = 'perf';
-        perf.style.cssText = 'position:fixed;top:8px;left:8px;z-index:50;padding:7px 9px;border-radius:6px;background:rgba(0,0,0,.72);color:#9f9;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;pointer-events:none;text-shadow:0 0 2px #000';
-        document.body.append(perf);
-      }
       let pt = performance.now(), pf = 0, pp = 0, pu = 0, ppi = 0, pd = 0, perfAt = performance.now();
       const tick = () => {
         pl.pump(12);
@@ -431,15 +460,15 @@ if (usePsGpu) {
         if (pl.stats.frames > 0) hideOverlay();
         if (pl.hasPending()) schedulePump();
         const now = performance.now();
-        if (perf && now - perfAt >= 500) {
+        if (perfVisible && perfEl && now - perfAt >= 500) {
           const dt = (now - pt) / 1000, s = pl.stats, df = s.frames - pf, rate = (v: number, was: number) => (v - was) / dt;
           const fps = df / dt;
-          perf.textContent =
+          perfEl.textContent =
             `${fps.toFixed(1)} fps   ${df > 0 ? (1000 / fps).toFixed(1) : '--'} ms\n` +
             `pump ${df > 0 ? ((s.pumpMs - pp) / df).toFixed(2) : '--'} ms/frame (max ${s.pumpMsMax.toFixed(1)})\n` +
             `upload ${rate(s.uploadMs, pu).toFixed(2)} ms/s   pipe ${rate(s.pipeMs, ppi).toFixed(2)} ms/s\n` +
             `draws ${s.draws} (${df > 0 ? ((s.draws - pd) / df).toFixed(1) : '--'}/frame)   passes ${s.passes}\n` +
-            `inFlight ${s.inFlight}/2   tex ${s.texMB} MB   errors ${s.errors}   skipped ${s.skipped}\n` +
+            `inFlight ${s.inFlight}/3   tex ${s.texMB} MB   errors ${s.errors}   skipped ${s.skipped}\n` +
             `game ${s.gameFrames} frames   blocked ${s.waits}x   ahead ${s.ahead}/2 (${s.aheadSamples ? (100 * s.ahead2 / s.aheadSamples).toFixed(0) : '--'}%)`;
           pt = now; pf = s.frames; pp = s.pumpMs; pu = s.uploadMs; ppi = s.pipeMs; pd = s.draws; perfAt = now;
         }
