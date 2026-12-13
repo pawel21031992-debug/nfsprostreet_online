@@ -27,6 +27,9 @@
         --muted: #b8bcc2;
         --red: #e10600;
         --red-hot: #ff2a1f;
+        --orange: #ff5a1f;
+        --acid: #c9ff2e;
+        --bone: #f1efe6;
         --accent-soft: #ff8a80;
         --white: #ffffff;
         --shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
@@ -131,14 +134,28 @@
         --load-progress: 0%;
       }
 
+      .topbar::before {
+        content: "";
+        display: block;
+        height: 4px;
+        background: repeating-linear-gradient(
+          -55deg,
+          var(--acid) 0 12px,
+          #0c0d10 12px 22px,
+          var(--orange) 22px 34px,
+          #0c0d10 34px 44px
+        );
+      }
+
       .topbar::after {
         content: "";
         display: block;
         height: 3px;
         background: linear-gradient(
           90deg,
-          var(--red) 0 var(--load-progress),
-          rgba(255, 255, 255, 0.85) var(--load-progress)
+          var(--orange) 0,
+          var(--acid) var(--load-progress),
+          rgba(255, 255, 255, 0.9) var(--load-progress)
             calc(var(--load-progress) + 4px),
           rgba(255, 255, 255, 0.12) calc(var(--load-progress) + 4px) 100%
         );
@@ -211,7 +228,7 @@
 
       .nav-links a:not(.btn):hover,
       .nav-links a:not(.btn):focus-visible {
-        color: #fff;
+        color: var(--acid);
       }
 
       .btn {
@@ -283,30 +300,35 @@
         align-items: center;
         justify-content: center;
         min-height: var(--tab-height);
-        padding: 12px 18px;
+        padding: 12px 22px;
         font:
-          800 13px/1 "Arial Narrow",
-          "Franklin Gothic Medium",
+          900 13px/1 "Arial Black",
+          Impact,
+          "Arial Narrow",
           sans-serif;
-        letter-spacing: 0.14em;
+        font-style: italic;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
         color: var(--tab-text);
-        background: var(--tab-bg);
+        background: rgba(14, 16, 20, 0.82);
         border: none;
-        border-bottom: 2px solid transparent;
+        border-bottom: 3px solid transparent;
+        clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
         cursor: pointer;
         transition:
           color 0.15s ease,
           background 0.15s ease,
-          border-color 0.15s ease;
+          border-color 0.15s ease,
+          transform 0.15s ease;
         white-space: nowrap;
       }
 
       .tab-link:hover,
       .tab-link:focus-visible {
-        color: var(--tab-active-text);
-        background: var(--tab-active-bg);
-        border-color: var(--red);
+        color: #fff;
+        background: rgba(255, 255, 255, 0.1);
+        border-color: var(--acid);
+        transform: translateY(-1px);
       }
 
       .tab-link:focus-visible {
@@ -315,17 +337,23 @@
       }
 
       .tab-link.active {
-        color: var(--tab-active-text);
-        background: var(--tab-active-bg);
-        border-color: var(--red);
+        color: #0a0b0e;
+        background: var(--acid);
+        border-color: var(--orange);
       }
 
       .tab-content {
         display: none;
         padding: 24px;
-        background: var(--panel);
-        border: 1px solid var(--line);
-        border-top: 0;
+        background: linear-gradient(
+          180deg,
+          rgba(14, 16, 20, 0.88),
+          rgba(10, 11, 14, 0.94)
+        );
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-top: 2px solid var(--acid);
+        border-left: 4px solid var(--orange);
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
       }
 
       .tab-content.active {
@@ -1024,8 +1052,13 @@
       .card {
         position: relative;
         padding: 24px;
-        background: var(--panel);
+        background: linear-gradient(
+          160deg,
+          rgba(22, 25, 31, 0.86),
+          rgba(10, 12, 16, 0.92)
+        );
         border: 1px solid var(--line);
+        border-left: 3px solid rgba(255, 90, 31, 0.65);
         clip-path: polygon(
           0 0,
           calc(100% - 18px) 0,
@@ -1033,7 +1066,15 @@
           100% 100%,
           0 100%
         );
-        backdrop-filter: blur(4px);
+        backdrop-filter: blur(6px);
+        transition:
+          transform 0.18s ease,
+          border-color 0.18s ease;
+      }
+
+      .card:hover {
+        transform: translateY(-2px);
+        border-color: rgba(201, 255, 46, 0.45);
       }
 
       .card::before {
@@ -1041,9 +1082,55 @@
         position: absolute;
         top: 0;
         left: 0;
-        width: 54px;
-        height: 3px;
-        background: var(--red);
+        width: 72px;
+        height: 4px;
+        background: linear-gradient(90deg, var(--orange) 0 60%, var(--acid) 60% 100%);
+      }
+
+      .raceday-strip {
+        padding: 12px 0;
+        background:
+          repeating-linear-gradient(
+            -55deg,
+            rgba(201, 255, 46, 0.06) 0 14px,
+            rgba(10, 11, 14, 0.92) 14px 28px
+          );
+        border-top: 1px solid rgba(201, 255, 46, 0.28);
+        border-bottom: 1px solid rgba(255, 90, 31, 0.32);
+      }
+
+      .raceday-strip-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        font:
+          900 12px/1 "Arial Black",
+          Impact,
+          sans-serif;
+        font-style: italic;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--bone);
+      }
+
+      .raceday-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .raceday-pill b {
+        padding: 3px 8px;
+        background: var(--acid);
+        color: #0a0b0e;
+        transform: skewX(-10deg);
+      }
+
+      .raceday-pill.alt b {
+        background: var(--orange);
+        color: #fff;
       }
 
       .card-num {
@@ -2620,6 +2707,14 @@
         </div>
       </section>
 
+      <div class="raceday-strip" aria-label="Race Day Organizations and Disciplines">
+        <div class="wrap raceday-strip-inner">
+          <span class="raceday-pill"><b>RACE DAY</b> GRIP · DRAG · DRIFT · SPEED</span>
+          <span class="raceday-pill alt"><b>ORGS</b> BATTLE MACHINE // REACT // SUPER PROMOTION // NOISE BOMB</span>
+          <span class="raceday-pill"><b>ENGINE</b> X86 → WASM · WEBGPU · 1080P</span>
+        </div>
+      </div>
+
       <section id="features">
         <div class="wrap">
           <div class="section-title">
@@ -2668,10 +2763,9 @@
 
       <section class="section credits-section" id="credits" aria-labelledby="credits-heading">
         <div class="wrap">
-          <div class="section-head">
-            <p class="eyebrow">Race Day Crew // Pit Crew</p>
-            <h2 id="credits-heading">Credits &amp; Contributors</h2>
-            <p class="lead">
+          <div class="section-title">
+            <h2 id="credits-heading">Credits &amp; <span>Pit Crew</span></h2>
+            <p>
               Built through static x86 recompilation, custom Win32/D3D9 HLE,
               WebGPU rendering, and browser tooling.
             </p>
