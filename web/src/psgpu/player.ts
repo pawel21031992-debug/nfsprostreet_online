@@ -790,8 +790,15 @@ export class Player {
     else {
       const [u, v, ww, mag, min, mip, aniso] = key.split(',').map(Number);
       const lin = (f: number) => f >= 2 ? 'linear' : 'nearest';
-      const desc: GPUSamplerDescriptor = { addressModeU: ADDR[u] ?? 'repeat', addressModeV: ADDR[v] ?? 'repeat', addressModeW: ADDR[ww] ?? 'repeat',
-        magFilter: lin(mag), minFilter: lin(min), mipmapFilter: mip >= 2 ? 'linear' : 'nearest', lodMaxClamp: mip === 0 ? 0 : 32 };
+      const wantAniso = (mag === 3 || min === 3) && aniso > 1 && mip !== 0;
+      const desc: GPUSamplerDescriptor = {
+        addressModeU: ADDR[u] ?? 'repeat', addressModeV: ADDR[v] ?? 'repeat', addressModeW: ADDR[ww] ?? 'repeat',
+        magFilter: wantAniso ? 'linear' : lin(mag),
+        minFilter: wantAniso ? 'linear' : lin(min),
+        mipmapFilter: wantAniso || mip >= 2 ? 'linear' : 'nearest',
+        lodMaxClamp: mip === 0 ? 0 : 32,
+        ...(wantAniso ? { maxAnisotropy: Math.min(16, Math.max(1, aniso)) } : {}),
+      };
       s = this.dev.createSampler(desc);
     }
     this.samplers.set(key, s);
