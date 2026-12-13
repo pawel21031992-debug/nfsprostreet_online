@@ -744,6 +744,13 @@ static void reg_path(char *out, size_t n) {
     if (!getcwd(cwd, sizeof cwd)) snprintf(cwd, sizeof cwd, ".");
     snprintf(out, n, "%s%ssavedata/registry.txt", cwd, cwd[0] && cwd[strlen(cwd) - 1] == '/' ? "" : "/");
 }
+static void reg_save(void);
+static int reg_is_stale_gfx(const char *nm) {
+    return !strcasecmp(nm, "g_WorldFXLevel") || !strcasecmp(nm, "g_WorldLodLevel") ||
+           !strcasecmp(nm, "g_ShaderDetailLevel") || !strcasecmp(nm, "g_CarEffects") ||
+           !strcasecmp(nm, "g_ShadowEnable") || !strcasecmp(nm, "g_RoadReflectionEnable") ||
+           !strcasecmp(nm, "g_Width") || !strcasecmp(nm, "g_Height") || !strcasecmp(nm, "FirstTime");
+}
 static void reg_load(void) {
     if (g_nreg >= 0) return;
     g_nreg = 0;
@@ -760,6 +767,21 @@ static void reg_load(void) {
         g_nreg++;
     }
     fclose(f);
+    /* One-time migration (ps_gfx_ver=2): drop stale graphics/resolution keys from
+     * older builds (e.g. g_WorldFXLevel=1 / 800x600) while keeping career saves intact. */
+    uint32_t ver = 0;
+    for (int i = 0; i < g_nreg; i++) if (!strcasecmp(g_reg[i].name, "ps_gfx_ver")) { ver = g_reg[i].val; break; }
+    if (g_nreg > 0 && ver < 2u) {
+        int out = 0;
+        for (int i = 0; i < g_nreg; i++) {
+            if (!strcasecmp(g_reg[i].name, "ps_gfx_ver") || reg_is_stale_gfx(g_reg[i].name)) continue;
+            if (out != i) g_reg[out] = g_reg[i];
+            out++;
+        }
+        g_nreg = out;
+        if (g_nreg < REG_MAX) { memcpy(g_reg[g_nreg].name, "ps_gfx_ver", 11); g_reg[g_nreg].val = 2u; g_nreg++; }
+        reg_save();
+    }
 }
 static void reg_save(void) {
     char path[512], tmp[520];
