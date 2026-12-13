@@ -1338,33 +1338,104 @@
         text-decoration-color: rgba(255, 255, 255, 0.7);
       }
 
+      .credits-section {
+        position: relative;
+        overflow: hidden;
+      }
+
+      .credits-section::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 6px;
+        background: repeating-linear-gradient(
+          -55deg,
+          var(--orange, #ff5a1f) 0 14px,
+          #111317 14px 26px,
+          var(--acid, #c9ff2e) 26px 32px,
+          #111317 32px 44px
+        );
+        opacity: 0.9;
+      }
+
       .credits-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 18px;
-        margin-top: 26px;
+        gap: 20px;
+        margin-top: 28px;
       }
 
       .credit-card {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: 14px;
-        padding: 22px;
-        background: linear-gradient(
-          180deg,
-          rgba(255, 255, 255, 0.045),
-          rgba(255, 255, 255, 0.02)
+        padding: 24px 22px 22px 26px;
+        background:
+          linear-gradient(
+            135deg,
+            rgba(255, 90, 31, 0.08) 0%,
+            rgba(18, 22, 29, 0.94) 38%,
+            rgba(12, 15, 20, 0.98) 100%
+          );
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-left: 5px solid var(--orange, #ff5a1f);
+        clip-path: polygon(
+          0 0,
+          calc(100% - 18px) 0,
+          100% 18px,
+          100% 100%,
+          14px 100%,
+          0 calc(100% - 14px)
         );
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 14px;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
         transition:
           border-color 0.2s ease,
-          transform 0.2s ease;
+          transform 0.2s ease,
+          box-shadow 0.2s ease;
+      }
+
+      .credit-card:nth-child(2) {
+        border-left-color: var(--acid, #c9ff2e);
+        background:
+          linear-gradient(
+            135deg,
+            rgba(201, 255, 46, 0.08) 0%,
+            rgba(18, 22, 29, 0.94) 38%,
+            rgba(12, 15, 20, 0.98) 100%
+          );
+      }
+
+      .credit-card:nth-child(3) {
+        border-left-color: #38bdf8;
+        background:
+          linear-gradient(
+            135deg,
+            rgba(56, 189, 248, 0.08) 0%,
+            rgba(18, 22, 29, 0.94) 38%,
+            rgba(12, 15, 20, 0.98) 100%
+          );
       }
 
       .credit-card:hover {
-        border-color: rgba(255, 90, 31, 0.45);
-        transform: translateY(-2px);
+        border-color: rgba(255, 255, 255, 0.34);
+        transform: translateY(-3px);
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6);
+      }
+
+      .credit-num {
+        position: absolute;
+        top: 10px;
+        right: 18px;
+        font:
+          900 34px/1 "Arial Black",
+          Impact,
+          sans-serif;
+        font-style: italic;
+        letter-spacing: -0.04em;
+        color: rgba(255, 255, 255, 0.08);
+        pointer-events: none;
+        user-select: none;
       }
 
       .credit-card-head {
@@ -1374,22 +1445,33 @@
       }
 
       .credit-avatar {
-        width: 52px;
-        height: 52px;
-        border-radius: 50%;
+        width: 56px;
+        height: 56px;
         object-fit: cover;
-        border: 2px solid rgba(255, 90, 31, 0.55);
+        border: 2px solid var(--orange, #ff5a1f);
+        clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
         flex-shrink: 0;
+        background: #0d1016;
+      }
+
+      .credit-card:nth-child(2) .credit-avatar {
+        border-color: var(--acid, #c9ff2e);
+      }
+
+      .credit-card:nth-child(3) .credit-avatar {
+        border-color: #38bdf8;
       }
 
       .credit-name {
         margin: 0;
         font:
-          900 17px/1.15 "Arial Black",
+          900 18px/1.1 "Arial Black",
           Impact,
           sans-serif;
-        letter-spacing: 0.03em;
-        color: #fff;
+        font-style: italic;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #f4f2ea;
       }
 
       .credit-name a {
@@ -1398,23 +1480,37 @@
       }
 
       .credit-name a:hover {
-        color: var(--orange, #ff5a1f);
+        color: var(--acid, #c9ff2e);
       }
 
       .credit-role {
-        margin: 4px 0 0;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 0.08em;
+        display: inline-block;
+        margin: 5px 0 0;
+        padding: 2px 7px;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.09em;
         text-transform: uppercase;
-        color: var(--acid, #c9ff2e);
+        color: #101317;
+        background: var(--acid, #c9ff2e);
+        transform: skewX(-10deg);
+      }
+
+      .credit-card:nth-child(1) .credit-role {
+        background: var(--orange, #ff5a1f);
+        color: #fff;
+      }
+
+      .credit-card:nth-child(3) .credit-role {
+        background: #38bdf8;
+        color: #08121c;
       }
 
       .credit-desc {
         margin: 0;
         font-size: 14px;
         line-height: 1.55;
-        color: #c7ced6;
+        color: #cfd5dc;
       }
 
       .credit-tags {
@@ -1422,29 +1518,37 @@
         flex-wrap: wrap;
         gap: 7px;
         margin-top: auto;
-        padding-top: 4px;
+        padding-top: 6px;
+        border-top: 1px dashed rgba(255, 255, 255, 0.12);
       }
 
       .credit-tag {
         padding: 4px 9px;
-        border-radius: 999px;
         font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        color: #e6ecf2;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #f1efe6;
         background: rgba(255, 255, 255, 0.07);
-        border: 1px solid rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        transform: skewX(-8deg);
       }
 
       .credit-foundations {
-        margin-top: 20px;
+        margin-top: 22px;
         padding: 18px 22px;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, 0.025);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        background:
+          repeating-linear-gradient(
+            -45deg,
+            rgba(255, 255, 255, 0.02) 0 10px,
+            rgba(255, 255, 255, 0.04) 10px 20px
+          );
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-left: 4px solid var(--acid, #c9ff2e);
+        clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
         font-size: 13.5px;
         line-height: 1.6;
-        color: #b7c0ca;
+        color: #c2cad3;
       }
 
       .credit-foundations strong {
@@ -2562,10 +2666,10 @@
         </div>
       </section>
 
-      <section class="section" id="credits" aria-labelledby="credits-heading">
+      <section class="section credits-section" id="credits" aria-labelledby="credits-heading">
         <div class="wrap">
           <div class="section-head">
-            <p class="eyebrow">Team &amp; Attribution</p>
+            <p class="eyebrow">Race Day Crew // Pit Crew</p>
             <h2 id="credits-heading">Credits &amp; Contributors</h2>
             <p class="lead">
               Built through static x86 recompilation, custom Win32/D3D9 HLE,
@@ -2574,6 +2678,7 @@
           </div>
           <div class="credits-grid">
             <article class="credit-card">
+              <span class="credit-num" aria-hidden="true">01</span>
               <div class="credit-card-head">
                 <img
                   class="credit-avatar"
@@ -2610,6 +2715,7 @@
             </article>
 
             <article class="credit-card">
+              <span class="credit-num" aria-hidden="true">02</span>
               <div class="credit-card-head">
                 <img
                   class="credit-avatar"
@@ -2646,6 +2752,7 @@
             </article>
 
             <article class="credit-card">
+              <span class="credit-num" aria-hidden="true">03</span>
               <div class="credit-card-head">
                 <img
                   class="credit-avatar"
