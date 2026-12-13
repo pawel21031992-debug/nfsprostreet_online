@@ -54,6 +54,11 @@ class NfsuOut extends AudioWorkletProcessor {
     let r = Atomics.load(h, AR_R);
     let avail = (w - r) >>> 0;
     if (avail > this.frames) avail = 0;
+    // Cap audio latency (~140 ms max -> trim to ~70 ms) so cutscenes/loading stalls never leave audio lagging behind video.
+    if (avail > 6144) {
+      r = (w - 3072) | 0;
+      avail = 3072;
+    }
     let peak = 0, k = 0;
     if (this.step === 1) {
       k = Math.min(n, avail);
