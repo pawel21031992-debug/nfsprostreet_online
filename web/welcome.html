@@ -1088,7 +1088,8 @@
       }
 
       .raceday-strip {
-        padding: 12px 0;
+        padding: 11px 0;
+        overflow: hidden;
         background:
           repeating-linear-gradient(
             -55deg,
@@ -1099,12 +1100,23 @@
         border-bottom: 1px solid rgba(255, 90, 31, 0.32);
       }
 
+      .raceday-track {
+        display: flex;
+        align-items: center;
+        width: max-content;
+        gap: 34px;
+        will-change: transform;
+        animation: psTicker 28s linear infinite;
+      }
+
+      .raceday-strip:hover .raceday-track {
+        animation-play-state: paused;
+      }
+
       .raceday-strip-inner {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        flex-wrap: wrap;
+        gap: 34px;
         font:
           900 12px/1 "Arial Black",
           Impact,
@@ -1113,6 +1125,150 @@
         letter-spacing: 0.14em;
         text-transform: uppercase;
         color: var(--bone);
+        white-space: nowrap;
+      }
+
+      @keyframes psTicker {
+        from {
+          transform: translate3d(0, 0, 0);
+        }
+        to {
+          transform: translate3d(-50%, 0, 0);
+        }
+      }
+
+      @keyframes psHazardDrift {
+        from {
+          background-position: 0 0;
+        }
+        to {
+          background-position: 88px 0;
+        }
+      }
+
+      @keyframes psHeroIn {
+        from {
+          opacity: 0;
+          transform: translate3d(-24px, 14px, 0) skewX(-3deg);
+        }
+        to {
+          opacity: 1;
+          transform: translate3d(0, 0, 0) skewX(0);
+        }
+      }
+
+      @keyframes psTabIn {
+        from {
+          opacity: 0;
+          transform: translate3d(12px, 0, 0);
+        }
+        to {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+        }
+      }
+
+      @keyframes psSweep {
+        0% {
+          transform: translateX(-140%) skewX(-24deg);
+        }
+        100% {
+          transform: translateX(260%) skewX(-24deg);
+        }
+      }
+
+      @keyframes psPulseGlow {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 rgba(255, 90, 31, 0.45);
+        }
+        50% {
+          box-shadow: 0 0 24px 4px rgba(201, 255, 46, 0.32);
+        }
+      }
+
+      .topbar::before {
+        background-size: 88px 88px;
+        animation: psHazardDrift 4.5s linear infinite;
+      }
+
+      .hero .tag {
+        animation: psHeroIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      .hero h1 {
+        animation: psHeroIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+      }
+
+      .hero .lead,
+      .hero-actions {
+        animation: psHeroIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+      }
+
+      .hero-credits {
+        animation: psHeroIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+      }
+
+      .tab-content.active {
+        animation: psTabIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      .btn-primary {
+        overflow: hidden;
+        animation: psPulseGlow 3.2s ease-in-out infinite;
+      }
+
+      .btn-primary::after {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 42%;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          rgba(255, 255, 255, 0.32),
+          transparent
+        );
+        transform: translateX(-140%) skewX(-24deg);
+        pointer-events: none;
+      }
+
+      .btn-primary:hover::after {
+        animation: psSweep 0.65s ease-out;
+      }
+
+      .ps-reveal {
+        opacity: 0;
+        transform: translate3d(0, 22px, 0) scale(0.985);
+        transition:
+          opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+          transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+        transition-delay: var(--reveal-delay, 0ms);
+      }
+
+      .ps-reveal.is-visible {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .raceday-track,
+        .topbar::before,
+        .hero .tag,
+        .hero h1,
+        .hero .lead,
+        .hero-actions,
+        .hero-credits,
+        .tab-content.active,
+        .btn-primary,
+        .btn-primary:hover::after {
+          animation: none !important;
+        }
+        .ps-reveal {
+          opacity: 1 !important;
+          transform: none !important;
+          transition: none !important;
+        }
       }
 
       .raceday-pill {
@@ -2708,10 +2864,19 @@
       </section>
 
       <div class="raceday-strip" aria-label="Race Day Organizations and Disciplines">
-        <div class="wrap raceday-strip-inner">
-          <span class="raceday-pill"><b>RACE DAY</b> GRIP · DRAG · DRIFT · SPEED</span>
-          <span class="raceday-pill alt"><b>ORGS</b> BATTLE MACHINE // REACT // SUPER PROMOTION // NOISE BOMB</span>
-          <span class="raceday-pill"><b>ENGINE</b> X86 → WASM · WEBGPU · 1080P</span>
+        <div class="raceday-track">
+          <div class="raceday-strip-inner">
+            <span class="raceday-pill"><b>RACE DAY</b> GRIP · DRAG · DRIFT · SPEED</span>
+            <span class="raceday-pill alt"><b>ORGS</b> BATTLE MACHINE // REACT // SUPER PROMOTION // NOISE BOMB</span>
+            <span class="raceday-pill"><b>ENGINE</b> X86 → WASM · WEBGPU · 1080P</span>
+            <span class="raceday-pill alt"><b>CONTROLS</b> KEYBOARD · XBOX · PLAYSTATION · F12 MENU</span>
+          </div>
+          <div class="raceday-strip-inner" aria-hidden="true">
+            <span class="raceday-pill"><b>RACE DAY</b> GRIP · DRAG · DRIFT · SPEED</span>
+            <span class="raceday-pill alt"><b>ORGS</b> BATTLE MACHINE // REACT // SUPER PROMOTION // NOISE BOMB</span>
+            <span class="raceday-pill"><b>ENGINE</b> X86 → WASM · WEBGPU · 1080P</span>
+            <span class="raceday-pill alt"><b>CONTROLS</b> KEYBOARD · XBOX · PLAYSTATION · F12 MENU</span>
+          </div>
         </div>
       </div>
 
@@ -3864,6 +4029,29 @@
         window.addEventListener("gamepadconnected", updateGamepadBadge);
         window.addEventListener("gamepaddisconnected", updateGamepadBadge);
         updateGamepadBadge();
+
+        // Staggered scroll-reveal animations for cards, steps, FAQ, credits, and CTA
+        const revealTargets = document.querySelectorAll(
+          ".card, .step, .credit-card, .credit-foundations, .faq details, .cta-box"
+        );
+        if ("IntersectionObserver" in window && revealTargets.length) {
+          revealTargets.forEach((el, idx) => {
+            el.classList.add("ps-reveal");
+            el.style.setProperty("--reveal-delay", `${(idx % 4) * 70}ms`);
+          });
+          const io = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                  entry.target.classList.add("is-visible");
+                  io.unobserve(entry.target);
+                }
+              });
+            },
+            { threshold: 0.12, rootMargin: "0px 0px -30px 0px" }
+          );
+          revealTargets.forEach((el) => io.observe(el));
+        }
       });
     </script>
   </body>
