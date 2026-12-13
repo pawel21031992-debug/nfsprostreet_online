@@ -368,38 +368,77 @@ void p.registered(9).then(({ ptr }) => {
   canvas.addEventListener('mousedown', (e: MouseEvent) => { if (!quickMenu.isOpen()) set(256 + Math.min(e.button, 7), true); });
   addEventListener('mouseup', (e: MouseEvent) => set(256 + Math.min(e.button, 7), false));
   const nextPad = new Set<number>();
+  let activePadName = '';
+  const showPadToast = (msg: string) => {
+    const toast = document.createElement('div');
+    toast.textContent = msg;
+    toast.style.cssText =
+      'position:fixed;bottom:16px;right:16px;z-index:55;padding:8px 14px;border-radius:999px;' +
+      'background:rgba(10,13,18,0.86);border:1px solid rgba(255,90,31,0.5);color:#eef2f7;' +
+      'font:600 12px/1.3 system-ui,-apple-system,sans-serif;pointer-events:none;backdrop-filter:blur(6px)';
+    document.body.append(toast);
+    setTimeout(() => toast.remove(), 3200);
+  };
   const pollGamepads = () => {
     nextPad.clear();
-    const pads = navigator.getGamepads?.();
-    if (pads) {
-      for (const gp of pads) {
-        if (!gp || !gp.connected) continue;
-        const btn = (i: number, th = 0.25) => (gp.buttons[i]?.pressed || (gp.buttons[i]?.value ?? 0) > th);
-        const ax = (i: number) => gp.axes[i] ?? 0;
-        const want = (code: string, active: boolean) => {
-          if (!active) return;
-          const k = dikOf(code);
-          if (k) nextPad.add(k);
-        };
-        want('ArrowLeft', ax(0) < -0.25 || btn(14));
-        want('ArrowRight', ax(0) > 0.25 || btn(15));
-        want('ArrowUp', btn(7, 0.15) || ax(1) < -0.35 || btn(12));
-        want('ArrowDown', btn(6, 0.15) || ax(1) > 0.35 || btn(13));
-        want('Enter', btn(0));
-        want('Space', btn(1));
-        want('ShiftLeft', btn(2) || btn(3) || btn(4));
-        want('Escape', btn(8) || btn(9));
-        break;
+    if (!quickMenu.isOpen()) {
+      const pads = navigator.getGamepads?.();
+      if (pads) {
+        for (const gp of pads) {
+          if (!gp || !gp.connected) continue;
+          activePadName = gp.id;
+          const btn = (i: number, th = 0.25) => (gp.buttons[i]?.pressed || (gp.buttons[i]?.value ?? 0) > th);
+          const ax = (i: number) => gp.axes[i] ?? 0;
+          const want = (code: string, active: boolean) => {
+            if (!active) return;
+            const k = DIK[code] ?? 0;
+            if (k) nextPad.add(k);
+          };
+          const nonStd = gp.mapping !== 'standard';
+          // Linux/non-standard pads often expose LT/RT on axes 2 & 5 (-1..+1) and D-pad on axes 6 & 7
+          const rt = btn(7, 0.15) || (nonStd && gp.axes.length > 5 && ax(5) > -0.7);
+          const lt = btn(6, 0.15) || (nonStd && gp.axes.length > 2 && ax(2) > -0.7);
+          const dLeft = btn(14) || (nonStd && gp.axes.length > 6 && ax(6) < -0.5);
+          const dRight = btn(15) || (nonStd && gp.axes.length > 6 && ax(6) > 0.5);
+          const dUp = btn(12) || (nonStd && gp.axes.length > 7 && ax(7) < -0.5);
+          const dDown = btn(13) || (nonStd && gp.axes.length > 7 && ax(7) > 0.5);
+
+          want('ArrowLeft', ax(0) < -0.22 || dLeft);
+          want('ArrowRight', ax(0) > 0.22 || dRight);
+          want('ArrowUp', rt || ax(1) < -0.35 || dUp);
+          want('ArrowDown', lt || ax(1) > 0.35 || dDown);
+          want('Enter', btn(0));                  // A / Cross: Confirm
+          want('Space', btn(1));                  // B / Circle: Handbrake
+          want('AltLeft', btn(2));                // X / Square: Nitrous (ProStreet default)
+          want('KeyX', btn(2));                   // X / Square: Nitrous (alt)
+          want('KeyC', btn(3));                   // Y / Triangle: Change Camera
+          want('ShiftLeft', btn(5));              // RB / R1: Shift Up
+          want('ControlLeft', btn(4));            // LB / L1: Shift Down
+          want('KeyR', btn(8));                   // Back / View / Share: Reset Car
+          want('Escape', btn(9));                 // Start / Menu / Options: Pause / Back
+          want('KeyL', btn(11));                  // R3: Look Back
+          break;
+        }
       }
     }
     for (const k of padDown) if (!nextPad.has(k)) { padDown.delete(k); syncKey(k); }
     for (const k of nextPad) if (!padDown.has(k)) { padDown.add(k); syncKey(k); }
     requestAnimationFrame(pollGamepads);
   };
-  addEventListener('gamepadconnected', e => log(`[input] gamepad connected: ${(e as GamepadEvent).gamepad.id}`));
-  addEventListener('gamepaddisconnected', e => log(`[input] gamepad disconnected: ${(e as GamepadEvent).gamepad.id}`));
+  addEventListener('gamepadconnected', e => {
+    const id = (e as GamepadEvent).gamepad.id;
+    activePadName = id;
+    log(`[input] gamepad connected: ${id}`);
+    showPadToast(`Controller connected: ${id.slice(0, 36)}`);
+  });
+  addEventListener('gamepaddisconnected', e => {
+    const id = (e as GamepadEvent).gamepad.id;
+    if (activePadName === id) activePadName = '';
+    log(`[input] gamepad disconnected: ${id}`);
+    showPadToast('Controller disconnected');
+  });
   requestAnimationFrame(pollGamepads);
-  log('[input] keyboard, gamepad, text typing and mouse buttons go to the game');
+  log('[input] keyboard, gamepad (Xbox/PS/standard), text typing and mouse buttons go to the game');
 }).catch(x => log(`input: ${x}`));
 const usePsGpu = q.has('gpu') || env.PROSTREET_GPU === '1';
 let psStatsTimer: ReturnType<typeof setInterval> | null = null;

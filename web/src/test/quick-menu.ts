@@ -216,12 +216,28 @@ export function createQuickMenu(opts: QuickMenuOpts): QuickMenuHandle {
   };
   syncPerf();
 
+  // 6. Controller status & controls hint
+  const padInfo = document.createElement('div');
+  padInfo.style.cssText =
+    'padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);' +
+    'font-size:12px;color:#b8c4d4;line-height:1.5';
+  const syncPadInfo = () => {
+    const pads = navigator.getGamepads?.();
+    const gp = pads ? Array.from(pads).find((g) => g && g.connected) : null;
+    padInfo.innerHTML = gp
+      ? `<strong style="color:#9f9">Controller Connected:</strong> ${gp.id.slice(0, 42)}<br>` +
+        `RT/LT Gas &amp; Brake · Stick/D-Pad Steer · B Handbrake · X Nitrous · Y Camera · RB/LB Shift · Back Reset · Start Pause`
+      : `<strong style="color:#d6e0ec">Controller:</strong> None detected (press any button on Xbox/PS controller to activate)`;
+  };
+  syncPadInfo();
+
   rows.append(
     makeRow('Fullscreen', fsBtn),
     makeRow(`Resolution (${opts.currentW}×${opts.currentH})`, resWrap),
     makeRow('Display Scaling', scaleSel),
     makeRow('Audio', audioBtn),
     makeRow('FPS / Perf HUD', perfBtn),
+    padInfo,
   );
 
   const footer = document.createElement('div');
@@ -252,6 +268,7 @@ export function createQuickMenu(opts: QuickMenuOpts): QuickMenuHandle {
       syncFs();
       syncAudio();
       syncPerf();
+      syncPadInfo();
     } else {
       opts.canvas.focus?.();
     }
