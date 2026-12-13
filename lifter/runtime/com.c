@@ -66,7 +66,12 @@ static uint32_t com_alloc(uint32_t n) {
     if (n > COM_MAX - COM_BASE) return 0;
     n = (n + 15u) & ~15u;
     pthread_mutex_lock(&g_com_lock);
-    if ((uint64_t)g_com_ptr + n > COM_MAX) { pthread_mutex_unlock(&g_com_lock); return 0; }
+    if ((uint64_t)g_com_ptr + n > COM_MAX) {
+        pthread_mutex_unlock(&g_com_lock);
+        static int warned;
+        if (!warned++) fprintf(stderr, "com: COM region exhausted (%u bytes requested), falling back to guest heap\n", n);
+        return gh_alloc(n ? n : 16u, 1, 16);
+    }
     uint32_t p = g_com_ptr;
     g_com_ptr += n;
     mem_commit(p, n);
@@ -631,12 +636,18 @@ int com_call(CPU *c, uint32_t magic) {
         } else if (!strcmp(nm, "CreateTexture")) {
             /* (this, Width, Height, Levels, Usage, Format, Pool, ppTexture, pSharedHandle) */
             uint32_t pp = COM_A(7);
-            if (pp && mem_is_committed(pp) && (MR32(pp) = tex_new(IF_TEX, COM_A(1), COM_A(2), COM_A(3), COM_A(5), 1))) MR32(MR32(pp) + R_USAGE) = COM_A(4);
+            uint32_t tex = tex_new(IF_TEX, COM_A(1), COM_A(2), COM_A(3), COM_A(5), 1);
+            if (!tex) { r = E_OUTOFMEM; goto out; }
+            MR32(tex + R_USAGE) = COM_A(4);
+            if (pp && mem_is_committed(pp)) MR32(pp) = tex;
             r = 0;
         } else if (!strcmp(nm, "CreateCubeTexture")) {
             /* (this, EdgeLength, Levels, Usage, Format, Pool, ppCubeTexture, pSharedHandle) */
             uint32_t pp = COM_A(6);
-            if (pp && mem_is_committed(pp) && (MR32(pp) = tex_new(IF_CUBETEX, COM_A(1), COM_A(1), COM_A(2), COM_A(4), 6))) MR32(MR32(pp) + R_USAGE) = COM_A(3);
+            uint32_t tex = tex_new(IF_CUBETEX, COM_A(1), COM_A(1), COM_A(2), COM_A(4), 6);
+            if (!tex) { r = E_OUTOFMEM; goto out; }
+            MR32(tex + R_USAGE) = COM_A(3);
+            if (pp && mem_is_committed(pp)) MR32(pp) = tex;
             r = 0;
         } else if (!strcmp(nm, "CreateVertexBuffer") || !strcmp(nm, "CreateIndexBuffer")) {
             /* (this, Length, Usage, FVF|Format, Pool, ppBuffer, pSharedHandle) */
@@ -984,7 +995,7 @@ int com_call(CPU *c, uint32_t magic) {
             /* DSBUFFERDESC: dwSize, dwFlags, dwBufferBytes, dwReserved, lpwfxFormat */
             uint32_t len = (desc && mem_is_committed(desc)) ? MR32(desc + 8) : 0;
             if (len == 0) len = 0x10000;     /* the primary buffer has no size of its own */
-            uint32_t obj = com_new(IF_DSBUF, 64), buf = obj ? com_alloc(len) : 0;
+            uint32_t obj = com_new(IF_DSBUF, 64), buf = obj ? res_alloc(len) : 0;
             if (!buf) { r = E_OUTOFMEM; goto out; }
             MR32(obj + 4) = buf;
             MR32(obj + 8) = len;
