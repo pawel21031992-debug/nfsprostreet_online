@@ -1,4 +1,4 @@
-// In-game Quick Settings overlay toggled with F12 (fullscreen, resolution, scaling, audio, perf HUD).
+// In-game Quick Settings overlay toggled with F9 (fullscreen, resolution, scaling, audio, perf HUD).
 export interface QuickMenuOpts {
   canvas: HTMLCanvasElement;
   currentW: number;
@@ -57,7 +57,7 @@ export function createQuickMenu(opts: QuickMenuOpts): QuickMenuHandle {
   title.textContent = 'Quick Settings';
   title.style.cssText = 'margin:0;font:700 18px/1.2 system-ui,-apple-system,sans-serif;color:#fff;letter-spacing:0.02em';
   const badge = document.createElement('span');
-  badge.textContent = 'F12';
+  badge.textContent = 'F9';
   badge.style.cssText =
     'padding:3px 8px;border-radius:6px;background:rgba(255,90,31,0.18);border:1px solid rgba(255,90,31,0.45);' +
     'color:#ff8a5b;font:600 11px/1 ui-monospace,Menlo,Consolas,monospace';
@@ -281,9 +281,10 @@ export function createQuickMenu(opts: QuickMenuOpts): QuickMenuHandle {
   window.addEventListener(
     'keydown',
     (e: KeyboardEvent) => {
-      if (e.code === 'F12') {
+      if (e.code === 'F9') {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         setOpen(!open);
       } else if (open && e.code === 'Escape') {
         e.preventDefault();
