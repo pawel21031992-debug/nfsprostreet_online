@@ -721,10 +721,10 @@ static struct { const char *name; uint32_t def; } const k_reg_defaults[] = {
     { "g_PerformanceLevel", 5 },
     { "g_Width", 1280 },
     { "g_Height", 720 },
-    { "g_CarLodLevel", 1 },
+    { "g_CarLodLevel", 2 },
     { "g_ShadowEnable", 2 },
     { "g_SmokeEnable", 1 },
-    { "g_RoadReflectionEnable", 0 },
+    { "g_RoadReflectionEnable", 1 },
     { NULL, 0 }
 };
 #define REG_MAX 64
