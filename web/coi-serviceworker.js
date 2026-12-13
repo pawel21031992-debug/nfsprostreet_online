@@ -27,6 +27,12 @@ if (typeof window === 'undefined') {
       return;
     }
 
+    // Let the browser handle cross-origin no-cors requests directly (opaque
+    // responses cannot have COOP/COEP/CORP headers modified in a SW anyway).
+    if (r.mode === "no-cors" && new URL(r.url).origin !== self.location.origin) {
+      return;
+    }
+
     const request = (coepCredentialless && r.mode === "no-cors")
       ? new Request(r, {
         credentials: "omit",
@@ -54,7 +60,7 @@ if (typeof window === 'undefined') {
             headers: newHeaders,
           });
         })
-        .catch((e) => { console.error(e); return Response.error(); })
+        .catch(() => Response.error())
     );
   });
 } else {
