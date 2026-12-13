@@ -28,6 +28,9 @@ class NfsuOut extends AudioWorkletProcessor {
   private step: number;
   private frames = AUDIO_RING_FRAMES;
   private frac = 0;               // resampling: position between ring frames r and r+1
+  private priming = true;         // wait for a small cushion after startup or underrun to avoid buzz/stutter
+  private lastL = 0;
+  private lastR = 0;
 
   constructor(o: { processorOptions: Opts }) {
     super();
@@ -54,10 +57,23 @@ class NfsuOut extends AudioWorkletProcessor {
     let r = Atomics.load(h, AR_R);
     let avail = (w - r) >>> 0;
     if (avail > this.frames) avail = 0;
-    // Cap audio latency (~140 ms max -> trim to ~70 ms) so cutscenes/loading stalls never leave audio lagging behind video.
-    if (avail > 6144) {
-      r = (w - 3072) | 0;
-      avail = 3072;
+    // Only trim extreme backlog (> ~325 ms) so normal cutscene bursts never skip audio.
+    if (avail > 14336) {
+      r = (w - 8192) | 0;
+      avail = 8192;
+    }
+    // After an underrun, wait for a ~60 ms cushion (2688 frames) before resuming so we don't rapid-fire stutter.
+    if (this.priming) {
+      if (avail < 2688) {
+        let a = this.lastL, b = this.lastR;
+        for (let i = 0; i < n; i++) { a *= 0.92; b *= 0.92; L[i] = a; R[i] = b; }
+        this.lastL = Math.abs(a) < SILENT ? 0 : a;
+        this.lastR = Math.abs(b) < SILENT ? 0 : b;
+        Atomics.store(h, AR_R, r);
+        Atomics.notify(h, AR_R, 1);
+        return true;
+      }
+      this.priming = false;
     }
     let peak = 0, k = 0;
     if (this.step === 1) {
@@ -86,8 +102,16 @@ class NfsuOut extends AudioWorkletProcessor {
       this.frac = f - used;
       r = (r + used) | 0;
     }
+    if (k > 0) {
+      this.lastL = L[k - 1];
+      this.lastR = R[k - 1];
+    }
     if (k < n) {
-      for (let i = k; i < n; i++) { L[i] = 0; R[i] = 0; }
+      let a = this.lastL, b = this.lastR;
+      for (let i = k; i < n; i++) { a *= 0.92; b *= 0.92; L[i] = a; R[i] = b; }
+      this.lastL = Math.abs(a) < SILENT ? 0 : a;
+      this.lastR = Math.abs(b) < SILENT ? 0 : b;
+      this.priming = true;
       Atomics.add(h, AR_UNDERRUNS, 1);
     }
     if (peak > SILENT) Atomics.add(h, AR_LOUD, 1);
