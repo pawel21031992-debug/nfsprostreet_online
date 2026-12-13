@@ -1338,6 +1338,136 @@
         text-decoration-color: rgba(255, 255, 255, 0.7);
       }
 
+      .credits-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+        margin-top: 26px;
+      }
+
+      .credit-card {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 22px;
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.045),
+          rgba(255, 255, 255, 0.02)
+        );
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 14px;
+        transition:
+          border-color 0.2s ease,
+          transform 0.2s ease;
+      }
+
+      .credit-card:hover {
+        border-color: rgba(255, 90, 31, 0.45);
+        transform: translateY(-2px);
+      }
+
+      .credit-card-head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .credit-avatar {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 2px solid rgba(255, 90, 31, 0.55);
+        flex-shrink: 0;
+      }
+
+      .credit-name {
+        margin: 0;
+        font:
+          900 17px/1.15 "Arial Black",
+          Impact,
+          sans-serif;
+        letter-spacing: 0.03em;
+        color: #fff;
+      }
+
+      .credit-name a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .credit-name a:hover {
+        color: var(--orange, #ff5a1f);
+      }
+
+      .credit-role {
+        margin: 4px 0 0;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--acid, #c9ff2e);
+      }
+
+      .credit-desc {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.55;
+        color: #c7ced6;
+      }
+
+      .credit-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: auto;
+        padding-top: 4px;
+      }
+
+      .credit-tag {
+        padding: 4px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: #e6ecf2;
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+      }
+
+      .credit-foundations {
+        margin-top: 20px;
+        padding: 18px 22px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 13.5px;
+        line-height: 1.6;
+        color: #b7c0ca;
+      }
+
+      .credit-foundations strong {
+        color: #fff;
+      }
+
+      .credit-foundations a {
+        color: #e2e8f0;
+        text-decoration: underline;
+        text-decoration-color: rgba(255, 255, 255, 0.28);
+      }
+
+      .credit-foundations a:hover {
+        color: #fff;
+        text-decoration-color: rgba(255, 255, 255, 0.75);
+      }
+
+      @media (max-width: 980px) {
+        .credits-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
       @media (max-width: 980px) {
         .hero-grid,
         .split {
@@ -1418,6 +1548,7 @@
           <a href="#features">Features</a>
           <a href="#how">How To Play</a>
           <a href="#faq">FAQ</a>
+          <a href="#credits">Credits</a>
           <a
             class="btn btn-primary"
             href="test/hostcheck.html?wasm=https://pub-97151eb5eb634bdd9dcfea9b34ad0198.r2.dev/prostreet.wasm&amp;database=https://pub-97151eb5eb634bdd9dcfea9b34ad0198.r2.dev/&amp;manifest=https://pub-97151eb5eb634bdd9dcfea9b34ad0198.r2.dev/data-manifest.json&amp;pages=40960&amp;pool=32&amp;preopen=.&amp;savepreopen=/savedata&amp;save=prostreet-save&amp;gpu=1&amp;arg=artifacts/nfs.exe.unpacked&amp;env=PROSTREET_GPU=1"
@@ -2427,6 +2558,163 @@
                 debugging. Not affiliated with EA.
               </p>
             </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="credits" aria-labelledby="credits-heading">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="eyebrow">Team &amp; Attribution</p>
+            <h2 id="credits-heading">Credits &amp; Contributors</h2>
+            <p class="lead">
+              Built through static x86 recompilation, custom Win32/D3D9 HLE,
+              WebGPU rendering, and browser tooling.
+            </p>
+          </div>
+          <div class="credits-grid">
+            <article class="credit-card">
+              <div class="credit-card-head">
+                <img
+                  class="credit-avatar"
+                  src="https://github.com/uvindusl.png?size=120"
+                  alt="Uvindu Sankalpa"
+                  width="52"
+                  height="52"
+                  loading="lazy"
+                />
+                <div>
+                  <h3 class="credit-name">
+                    <a
+                      href="https://github.com/uvindusl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >Uvindu Sankalpa</a
+                    >
+                  </h3>
+                  <p class="credit-role">Project Lead · Recompilation &amp; WebGPU</p>
+                </div>
+              </div>
+              <p class="credit-desc">
+                Maintains the static recompilation pipeline, WASM builds, WebGPU
+                renderer performance, resolution &amp; graphics tuning, F12
+                quick settings, controller support, co-op/LAN relay, and browser
+                deployment.
+              </p>
+              <div class="credit-tags">
+                <span class="credit-tag">Static Recompilation</span>
+                <span class="credit-tag">WebGPU Renderer</span>
+                <span class="credit-tag">WASM &amp; Co-op</span>
+                <span class="credit-tag">Hosting &amp; CI</span>
+              </div>
+            </article>
+
+            <article class="credit-card">
+              <div class="credit-card-head">
+                <img
+                  class="credit-avatar"
+                  src="https://github.com/vitorinii.png?size=120"
+                  alt="Vitorini"
+                  width="52"
+                  height="52"
+                  loading="lazy"
+                />
+                <div>
+                  <h3 class="credit-name">
+                    <a
+                      href="https://github.com/vitorinii"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >Vitorini</a
+                    >
+                  </h3>
+                  <p class="credit-role">Core Runtime · Lifter &amp; Shaders</p>
+                </div>
+              </div>
+              <p class="credit-desc">
+                Core HLE runtime and lifter engineering: D3D9/D3DX effects &amp;
+                shader translation, boot &amp; memory fixes (sky models, slot
+                pools, tyres &amp; rims), Web Audio, DirectInput controls, and
+                LAN networking shims.
+              </p>
+              <div class="credit-tags">
+                <span class="credit-tag">x86 Lifter</span>
+                <span class="credit-tag">Win32 / D3D9 HLE</span>
+                <span class="credit-tag">Shaders &amp; Audio</span>
+                <span class="credit-tag">Boot Fixes</span>
+              </div>
+            </article>
+
+            <article class="credit-card">
+              <div class="credit-card-head">
+                <img
+                  class="credit-avatar"
+                  src="https://github.com/HarinduVihan.png?size=120"
+                  alt="Harindu Vihan"
+                  width="52"
+                  height="52"
+                  loading="lazy"
+                />
+                <div>
+                  <h3 class="credit-name">
+                    <a
+                      href="https://github.com/HarinduVihan"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >Harindu Vihan</a
+                    >
+                  </h3>
+                  <p class="credit-role">Frontend UI · Saves &amp; Cutscenes</p>
+                </div>
+              </div>
+              <p class="credit-desc">
+                Designed and built the tabbed browser launcher interface, OPFS
+                save import/export &amp; <code>.zip</code> save migration
+                handling, and VP6 cutscene playback investigation.
+              </p>
+              <div class="credit-tags">
+                <span class="credit-tag">Launcher UI</span>
+                <span class="credit-tag">OPFS Saves</span>
+                <span class="credit-tag">VP6 Cutscenes</span>
+              </div>
+            </article>
+          </div>
+
+          <div class="credit-foundations">
+            <strong>Upstream &amp; Recompilation Foundations:</strong>
+            Built on the browser host and recompilation work of
+            <a
+              href="https://github.com/th0mk/nfsu2-web"
+              target="_blank"
+              rel="noopener noreferrer"
+              >th0mk/nfsu2-web</a
+            >
+            and
+            <a
+              href="https://github.com/TalhaMudo/NFSU2Recomp"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Talha Müderrisoğlu's NFSU2Recomp</a
+            >, inspired by
+            <a
+              href="https://github.com/N64Recomp/N64Recomp"
+              target="_blank"
+              rel="noopener noreferrer"
+              >N64: Recompiled</a
+            >
+            and
+            <a
+              href="https://github.com/hedge-dev/XenonRecomp"
+              target="_blank"
+              rel="noopener noreferrer"
+              >XenonRecomp</a
+            >. Full third-party notices are listed in
+            <a
+              href="https://github.com/uvindusl/NFSProStreet_online/blob/development/THIRD_PARTY.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >THIRD_PARTY.md</a
+            >.
           </div>
         </div>
       </section>
