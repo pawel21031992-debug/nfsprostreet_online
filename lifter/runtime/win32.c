@@ -717,7 +717,6 @@ static void resolve_case(char *path) {
  * (for the g_ detail settings that is their lowest: no road reflections, no
  * smoke, the least car damage, the simplest shaders). */
 static struct { const char *name; uint32_t def; } const k_reg_defaults[] = {
-    { "FirstTime", 0 },
     { "NotFirstTime", 1 },
     { "g_PerformanceLevel", 5 },
     { "g_Width", 1280 },
@@ -727,7 +726,7 @@ static struct { const char *name; uint32_t def; } const k_reg_defaults[] = {
     { "g_CarEffects", 1 },
     { "g_CarDamageDetail", 2 },
     { "g_WorldLodLevel", 2 },
-    { "g_WorldFXLevel", 1 },
+    { "g_WorldFXLevel", 3 },
     { "g_TextureFiltering", 2 },
     { "g_ShaderDetailLevel", 3 },
     { "g_ShadowEnable", 1 },
@@ -827,7 +826,7 @@ static const struct { const char *name; uint32_t off, def; int capped; } k_gfx[]
     { "g_CarDamageDetail",   0x60, 2, 1 },   /* Off, Low, High */
     { "g_TextureFiltering",  0x50, 2, 1 },   /* Bilinear, Trilinear, Anisotropic */
     { "g_WorldLodLevel",     0x2c, 2, 0 },   /* High world detail: keeps sky dome rendering */
-    { "g_WorldFXLevel",      0x34, 1, 0 },   /* Low: good lighting without heavy postfx passes */
+    { "g_WorldFXLevel",      0x34, 3, 0 },   /* High world FX: required for sky dome/clouds (motion blur is disabled in d3dx_effect.c) */
     { "g_CarEffects",        0x38, 1, 0 },   /* Medium car effects: avoids 6-face cubemap re-render every frame */
     { "g_ShaderDetailLevel", 0x58, 3, 0 },   /* High shaders: required for sky dome shader */
     { "ps_gfx_00",           0x00, 2, 0 },   /* set with the rows above */
