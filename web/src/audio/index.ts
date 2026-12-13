@@ -114,7 +114,7 @@ export async function attachAudio(proc: GameProcess, opts: AudioOptions = {}): P
   let given = opts.context && opts.context.state !== 'closed' ? opts.context : null;
   async function build() {
     // the page's context the first time; a rebuild (audioreset) makes its own
-    const c = given ?? new AudioContext({ sampleRate: AUDIO_RATE, latencyHint: opts.latencyHint ?? 'interactive' });
+    const c = given ?? new AudioContext({ sampleRate: AUDIO_RATE, latencyHint: opts.latencyHint ?? 'playback' });
     if (given) log(`[audio] playing into the page's AudioContext (${c.sampleRate} Hz, ${c.state})`);
     given = null;
     ctx = c;

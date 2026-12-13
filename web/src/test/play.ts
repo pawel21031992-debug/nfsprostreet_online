@@ -36,15 +36,25 @@ import { attachRenderer, type Renderer } from '../gpu/index';
 import { attachNet } from '../net/index';
 import { attachNetWorker } from '../net/remote';
 import { mainBurn } from './burn';
+import { createQuickMenu } from './quick-menu';
 const q = new URLSearchParams(location.search);
 const log = (s: string) => console.log(s);
-const W = +(q.get('w') ?? innerWidth * devicePixelRatio), H = +(q.get('h') ?? innerHeight * devicePixelRatio);
+const autoRes = (): [number, number] => {
+  const pw = Math.floor(innerWidth * (devicePixelRatio || 1));
+  const ph = Math.floor(innerHeight * (devicePixelRatio || 1));
+  if (pw >= 1920 && ph >= 1080) return [1920, 1080];
+  if (pw >= 1600 && ph >= 900) return [1600, 900];
+  return [1280, 720];
+};
+const [autoW, autoH] = autoRes();
+const W = Math.max(640, Math.min(3840, Math.floor(+(q.get('w') ?? autoW)) & ~1));
+const H = Math.max(480, Math.min(2160, Math.floor(+(q.get('h') ?? autoH)) & ~1));
 document.documentElement.style.cssText = 'width:100%;height:100%;background:#000';
 document.body.style.cssText = 'margin:0;width:100%;height:100%;background:#000;overflow:hidden';
 const canvas = document.createElement('canvas');
-canvas.width = Math.max(1, Math.floor(W));
-canvas.height = Math.max(1, Math.floor(H));
-canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;background:#000';
+canvas.width = W;
+canvas.height = H;
+canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;display:block;background:#000';
 document.body.append(canvas);
 const overlay = document.createElement('div');
 overlay.style.cssText = 'position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at top,#18202c,#07090d 70%);color:#eef2f7;font:14px/1.5 system-ui,-apple-system,sans-serif';
@@ -98,7 +108,7 @@ if (!navigator.gpu) {
     'Please use Chrome 113+, Edge 113+, or Firefox with WebGPU enabled.\nOn macOS, Safari may not support all required WebGPU features — Chrome or Edge is recommended.'
   );
 }
-const preflightAdapter = await navigator.gpu.requestAdapter().catch(() => null);
+const preflightAdapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
 if (!preflightAdapter) {
   showOverlayError(
     'No compatible WebGPU GPU adapter found',
@@ -117,6 +127,7 @@ if (q.get('fullscreen') === '1') {
   canvas.addEventListener('click', enterFs, { once: true });
 }
 const fit = () => {
+  if (q.has('gpu')) return;
   const dpr = devicePixelRatio || 1;
   const w = Math.max(1, Math.floor(innerWidth * dpr));
   const h = Math.max(1, Math.floor(innerHeight * dpr));
@@ -242,11 +253,42 @@ const net = q.has('net') ? (q.get('networker') === '0' ? attachNet : attachNetWo
 (globalThis as any).nfsu2Net = net;
 mainBurn(q, log);
 // Audio: ring registered as host kind 2; first click/key starts AudioContext.
+let audioCtx: AudioContext | null = null;
+let perfEl: HTMLDivElement | null = null;
+let perfVisible = q.has('perf') && q.get('perf') !== '0';
+let releaseGameKeys: (() => void) | null = null;
+const ensurePerfEl = () => {
+  if (!perfEl) {
+    perfEl = document.createElement('div');
+    perfEl.id = 'perf';
+    perfEl.style.cssText = 'position:fixed;top:8px;left:8px;z-index:50;padding:7px 9px;border-radius:6px;background:rgba(0,0,0,.72);color:#9f9;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;pointer-events:none;text-shadow:0 0 2px #000';
+    document.body.append(perfEl);
+  }
+  perfEl.style.display = perfVisible ? 'block' : 'none';
+  return perfEl;
+};
+if (perfVisible) ensurePerfEl();
+const quickMenu = createQuickMenu({
+  canvas,
+  currentW: W,
+  currentH: H,
+  explicitRes: q.has('w') && q.has('h'),
+  initialPerf: perfVisible,
+  getAudioCtx: () => audioCtx,
+  onTogglePerf: (show) => {
+    perfVisible = show;
+    ensurePerfEl();
+  },
+  onOpenChange: (isOpen) => {
+    if (isOpen) releaseGameKeys?.();
+  },
+});
 if (q.get('mute') !== '1') {
   const { attachAudio } = await import('../audio/index');
   void attachAudio(p, { log }).then(audio => {
     (globalThis as any).prostreetAudio = () => audio.status();
     const ctx = audio.context;
+    audioCtx = ctx;
     if (ctx && ctx.state !== 'running') {
       const pill = document.createElement('button');
       pill.type = 'button';
@@ -304,9 +346,11 @@ void p.registered(9).then(({ ptr }) => {
   const padDown = new Set<number>();
   const syncKey = (i: number) => set(i, kbDown.has(i) || padDown.has(i));
   const dikOf = (code: string) => DIK[keyMap[code] ?? code] ?? 0;
+  releaseGameKeys = () => { kbDown.clear(); padDown.clear(); views(); keys.subarray(0, 264).fill(0); };
   addEventListener('keydown', (e: KeyboardEvent) => {
+    if (quickMenu.isOpen()) return;
     const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
     const k = dikOf(e.code);
     if (k) { kbDown.add(k); syncKey(k); }
     if (e.key === 'Backspace') postChar(8);
@@ -315,46 +359,86 @@ void p.registered(9).then(({ ptr }) => {
     if (k) e.preventDefault();
   });
   addEventListener('keyup', (e: KeyboardEvent) => {
+    if (quickMenu.isOpen()) return;
     const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
     const k = dikOf(e.code); if (k) { kbDown.delete(k); syncKey(k); e.preventDefault(); }
   });
-  addEventListener('blur', () => { kbDown.clear(); padDown.clear(); views(); keys.subarray(0, 264).fill(0); });
-  canvas.addEventListener('mousedown', (e: MouseEvent) => set(256 + Math.min(e.button, 7), true));
+  addEventListener('blur', () => { releaseGameKeys?.(); });
+  canvas.addEventListener('mousedown', (e: MouseEvent) => { if (!quickMenu.isOpen()) set(256 + Math.min(e.button, 7), true); });
   addEventListener('mouseup', (e: MouseEvent) => set(256 + Math.min(e.button, 7), false));
   const nextPad = new Set<number>();
+  let activePadName = '';
+  const showPadToast = (msg: string) => {
+    const toast = document.createElement('div');
+    toast.textContent = msg;
+    toast.style.cssText =
+      'position:fixed;bottom:16px;right:16px;z-index:55;padding:8px 14px;border-radius:999px;' +
+      'background:rgba(10,13,18,0.86);border:1px solid rgba(255,90,31,0.5);color:#eef2f7;' +
+      'font:600 12px/1.3 system-ui,-apple-system,sans-serif;pointer-events:none;backdrop-filter:blur(6px)';
+    document.body.append(toast);
+    setTimeout(() => toast.remove(), 3200);
+  };
   const pollGamepads = () => {
     nextPad.clear();
-    const pads = navigator.getGamepads?.();
-    if (pads) {
-      for (const gp of pads) {
-        if (!gp || !gp.connected) continue;
-        const btn = (i: number, th = 0.25) => (gp.buttons[i]?.pressed || (gp.buttons[i]?.value ?? 0) > th);
-        const ax = (i: number) => gp.axes[i] ?? 0;
-        const want = (code: string, active: boolean) => {
-          if (!active) return;
-          const k = dikOf(code);
-          if (k) nextPad.add(k);
-        };
-        want('ArrowLeft', ax(0) < -0.25 || btn(14));
-        want('ArrowRight', ax(0) > 0.25 || btn(15));
-        want('ArrowUp', btn(7, 0.15) || ax(1) < -0.35 || btn(12));
-        want('ArrowDown', btn(6, 0.15) || ax(1) > 0.35 || btn(13));
-        want('Enter', btn(0));
-        want('Space', btn(1));
-        want('ShiftLeft', btn(2) || btn(3) || btn(4));
-        want('Escape', btn(8) || btn(9));
-        break;
+    if (!quickMenu.isOpen()) {
+      const pads = navigator.getGamepads?.();
+      if (pads) {
+        for (const gp of pads) {
+          if (!gp || !gp.connected) continue;
+          activePadName = gp.id;
+          const btn = (i: number, th = 0.25) => (gp.buttons[i]?.pressed || (gp.buttons[i]?.value ?? 0) > th);
+          const ax = (i: number) => gp.axes[i] ?? 0;
+          const want = (code: string, active: boolean) => {
+            if (!active) return;
+            const k = DIK[code] ?? 0;
+            if (k) nextPad.add(k);
+          };
+          const nonStd = gp.mapping !== 'standard';
+          // Linux/non-standard pads often expose LT/RT on axes 2 & 5 (-1..+1) and D-pad on axes 6 & 7
+          const rt = btn(7, 0.15) || (nonStd && gp.axes.length > 5 && ax(5) > -0.7);
+          const lt = btn(6, 0.15) || (nonStd && gp.axes.length > 2 && ax(2) > -0.7);
+          const dLeft = btn(14) || (nonStd && gp.axes.length > 6 && ax(6) < -0.5);
+          const dRight = btn(15) || (nonStd && gp.axes.length > 6 && ax(6) > 0.5);
+          const dUp = btn(12) || (nonStd && gp.axes.length > 7 && ax(7) < -0.5);
+          const dDown = btn(13) || (nonStd && gp.axes.length > 7 && ax(7) > 0.5);
+
+          want('ArrowLeft', ax(0) < -0.22 || dLeft);
+          want('ArrowRight', ax(0) > 0.22 || dRight);
+          want('ArrowUp', rt || ax(1) < -0.35 || dUp);
+          want('ArrowDown', lt || ax(1) > 0.35 || dDown);
+          want('Enter', btn(0));                  // A / Cross: Confirm
+          want('Space', btn(1));                  // B / Circle: Handbrake
+          want('AltLeft', btn(2));                // X / Square: Nitrous (ProStreet default)
+          want('KeyX', btn(2));                   // X / Square: Nitrous (alt)
+          want('KeyC', btn(3));                   // Y / Triangle: Change Camera
+          want('ShiftLeft', btn(5));              // RB / R1: Shift Up
+          want('ControlLeft', btn(4));            // LB / L1: Shift Down
+          want('KeyR', btn(8));                   // Back / View / Share: Reset Car
+          want('Escape', btn(9));                 // Start / Menu / Options: Pause / Back
+          want('KeyL', btn(11));                  // R3: Look Back
+          break;
+        }
       }
     }
     for (const k of padDown) if (!nextPad.has(k)) { padDown.delete(k); syncKey(k); }
     for (const k of nextPad) if (!padDown.has(k)) { padDown.add(k); syncKey(k); }
     requestAnimationFrame(pollGamepads);
   };
-  addEventListener('gamepadconnected', e => log(`[input] gamepad connected: ${(e as GamepadEvent).gamepad.id}`));
-  addEventListener('gamepaddisconnected', e => log(`[input] gamepad disconnected: ${(e as GamepadEvent).gamepad.id}`));
+  addEventListener('gamepadconnected', e => {
+    const id = (e as GamepadEvent).gamepad.id;
+    activePadName = id;
+    log(`[input] gamepad connected: ${id}`);
+    showPadToast(`Controller connected: ${id.slice(0, 36)}`);
+  });
+  addEventListener('gamepaddisconnected', e => {
+    const id = (e as GamepadEvent).gamepad.id;
+    if (activePadName === id) activePadName = '';
+    log(`[input] gamepad disconnected: ${id}`);
+    showPadToast('Controller disconnected');
+  });
   requestAnimationFrame(pollGamepads);
-  log('[input] keyboard, gamepad, text typing and mouse buttons go to the game');
+  log('[input] keyboard, gamepad (Xbox/PS/standard), text typing and mouse buttons go to the game');
 }).catch(x => log(`input: ${x}`));
 const usePsGpu = q.has('gpu') || env.PROSTREET_GPU === '1';
 let psStatsTimer: ReturnType<typeof setInterval> | null = null;
@@ -408,12 +492,6 @@ if (usePsGpu) {
       pl.onWorkDone = () => { if (pl.hasPending()) schedulePump(); };
       // ?perf: the split of each frame's page-thread cost, so a stutter can be attributed (pump/encode vs
       // texture uploads vs pipeline creation vs waiting on the GPU) without opening DevTools.
-      const perf = q.has('perf') && q.get('perf') !== '0' ? document.createElement('div') : null;
-      if (perf) {
-        perf.id = 'perf';
-        perf.style.cssText = 'position:fixed;top:8px;left:8px;z-index:50;padding:7px 9px;border-radius:6px;background:rgba(0,0,0,.72);color:#9f9;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;pointer-events:none;text-shadow:0 0 2px #000';
-        document.body.append(perf);
-      }
       let pt = performance.now(), pf = 0, pp = 0, pu = 0, ppi = 0, pd = 0, perfAt = performance.now();
       const tick = () => {
         pl.pump(12);
@@ -421,15 +499,15 @@ if (usePsGpu) {
         if (pl.stats.frames > 0) hideOverlay();
         if (pl.hasPending()) schedulePump();
         const now = performance.now();
-        if (perf && now - perfAt >= 500) {
+        if (perfVisible && perfEl && now - perfAt >= 500) {
           const dt = (now - pt) / 1000, s = pl.stats, df = s.frames - pf, rate = (v: number, was: number) => (v - was) / dt;
           const fps = df / dt;
-          perf.textContent =
+          perfEl.textContent =
             `${fps.toFixed(1)} fps   ${df > 0 ? (1000 / fps).toFixed(1) : '--'} ms\n` +
             `pump ${df > 0 ? ((s.pumpMs - pp) / df).toFixed(2) : '--'} ms/frame (max ${s.pumpMsMax.toFixed(1)})\n` +
             `upload ${rate(s.uploadMs, pu).toFixed(2)} ms/s   pipe ${rate(s.pipeMs, ppi).toFixed(2)} ms/s\n` +
             `draws ${s.draws} (${df > 0 ? ((s.draws - pd) / df).toFixed(1) : '--'}/frame)   passes ${s.passes}\n` +
-            `inFlight ${s.inFlight}/2   tex ${s.texMB} MB   errors ${s.errors}   skipped ${s.skipped}\n` +
+            `inFlight ${s.inFlight}/3   tex ${s.texMB} MB   errors ${s.errors}   skipped ${s.skipped}\n` +
             `game ${s.gameFrames} frames   blocked ${s.waits}x   ahead ${s.ahead}/2 (${s.aheadSamples ? (100 * s.ahead2 / s.aheadSamples).toFixed(0) : '--'}%)`;
           pt = now; pf = s.frames; pp = s.pumpMs; pu = s.uploadMs; ppi = s.pipeMs; pd = s.draws; perfAt = now;
         }
