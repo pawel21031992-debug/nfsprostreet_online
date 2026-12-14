@@ -1,12 +1,15 @@
 # Need for Speed: ProStreet — static recompilation
 
+> [!IMPORTANT]
+> **The game has moved to [nfsps.fyi](https://nfsps.fyi).** Saves from the [old site](https://uvindusl.github.io/NFSProStreet_online/) do not move by themselves: open its **Saves** tab and choose **Export Save**, then choose **Import Save File** in the **Saves** tab on the new site.
+
 An experimental, from-scratch **static recompilation** of the 2007 PC game *Need for Speed: ProStreet*. The game's x86 code is lifted to C, compiled for native and WebAssembly targets, and runs on a hand-written Win32 / Direct3D 9 / D3DX HLE runtime.
 
 <img width="1900" height="947" alt="image" src="https://github.com/user-attachments/assets/e4b91ad9-baac-4c29-8632-b92869808b6c" />
 
 ## Play or contribute
 
-- **Play the hosted build:** no game copy is required.
+- **Play the hosted build at [nfsps.fyi](https://nfsps.fyi):** no game copy is required.
 - **Contribute to development:** you must own a legal copy of *Need for Speed: ProStreet*. Game-derived files stay local and are git-ignored.
 
 This repository contains no game code, game data, shaders, or Microsoft DLLs.
