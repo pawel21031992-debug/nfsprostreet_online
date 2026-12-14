@@ -2,6 +2,7 @@
 
 > [!IMPORTANT]
 > **The game has moved to [nfsps.fyi](https://nfsps.fyi).** Saves from the [old site](https://uvindusl.github.io/NFSProStreet_online/) do not move by themselves: open its **Saves** tab and choose **Export Save**, then choose **Import Save File** in the **Saves** tab on the new site.
+> This repo is now active mirror. online multiplayer and other work are doing now doing in private.
 
 An experimental, from-scratch **static recompilation** of the 2007 PC game *Need for Speed: ProStreet*. The game's x86 code is lifted to C, compiled for native and WebAssembly targets, and runs on a hand-written Win32 / Direct3D 9 / D3DX HLE runtime.
 
