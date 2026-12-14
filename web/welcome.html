@@ -10,6 +10,7 @@
       name="description"
       content="An experimental browser port of Need for Speed: ProStreet. Fan project, not affiliated with Electronic Arts."
     />
+    <link rel="canonical" href="https://nfsps.fyi/" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png" />
@@ -2059,10 +2060,69 @@
           transition: none;
         }
       }
+
+      .moved {
+        position: relative;
+        z-index: 31;
+        border-bottom: 1px solid var(--line-strong);
+        background: #16171b;
+      }
+      .moved[hidden] {
+        display: none;
+      }
+      .moved-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 24px;
+        padding-block: 14px;
+      }
+      .moved-text {
+        flex: 1 1 420px;
+      }
+      .moved-text strong {
+        font-size: 1.15rem;
+      }
+      .moved-text p {
+        margin: 4px 0 0;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+      .moved-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
     </style>
   </head>
   <body>
     <div class="noise" aria-hidden="true"></div>
+
+    <aside class="moved" id="moved" aria-label="This site has moved">
+      <div class="wrap moved-row">
+        <div class="moved-text">
+          <strong>ProStreet has moved to nfsps.fyi</strong>
+          <p>
+            Your saves stay in this browser until you move them. Choose Export
+            Save here, then Import Save File under Saves on the new site.
+          </p>
+        </div>
+        <div class="moved-actions">
+          <a class="btn btn-primary" href="https://nfsps.fyi/"
+            >Open the new site</a
+          >
+          <a class="btn btn-ghost tab-jump" href="#settings" data-tab="saves"
+            >Go to my saves</a
+          >
+        </div>
+      </div>
+    </aside>
+    <script>
+      // The new site can be built from this same page: no notice there.
+      if (/(^|\.)nfsps\.fyi$/.test(location.hostname))
+        document.getElementById("moved").hidden = true;
+    </script>
 
     <header class="topbar">
       <div class="wrap nav">
