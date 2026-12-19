@@ -2357,7 +2357,7 @@ function choiceBox(title: string, body: Node | string, ok: string, cancel: strin
 // game is asked first: how long ago its last frame was and, after 3 s or more, what every thread is doing
 // (runtime/watchdog.c).  No answer in 2 s, or a game that cannot be asked: the log as it is.
 async function downloadDiagnostics() {
-  const report = await makeDiagnostics([...checks.values()], `${SCRUB_NOTE}\\n${privacy.scrub(log.text())}`);
+  const report = await makeDiagnostics([...checks.values()], `${SCRUB_NOTE}\n${privacy.scrub(log.text())}`);
   downloadBlob(privacy.scrub(report), `nfsu2-diagnostics-${stamp()}.json`, 'application/json');
 }
 
