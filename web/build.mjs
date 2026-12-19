@@ -52,7 +52,8 @@ fs.rmSync(path.join(DIST, 'test'), { recursive: true, force: true });
 for (const f of fs.existsSync(DIST) ? fs.readdirSync(DIST, { recursive: true }) : []) if (String(f).endsWith('.map')) fs.rmSync(path.join(DIST, String(f)));
 fs.mkdirSync(path.join(DEV, 'test'), { recursive: true });
 fs.mkdirSync(DIST, { recursive: true });
-// Publish the actual game player at the site root. The custom welcome page remains
+// GitHub Pages deployment: publish the actual game player at the site root.
+// The custom welcome page remains
 // available at /welcome.html, but must not replace the playable application.
 if (fs.existsSync('welcome.html')) {
   let welcomeHtml = fs.readFileSync('welcome.html', 'utf8');
