@@ -65,7 +65,7 @@ if (fs.existsSync('welcome.html')) {
 let playerHtml = fs.readFileSync('index.html', 'utf8');
 // GitHub Pages serves this project below /<repository>/, so root-relative page
 // assets must be relative to the deployed project directory.
-playerHtml = playerHtml.replace(/(\\b(?:src|href)=["'])\\/(?!\\/)/g, '$1./');
+playerHtml = playerHtml.replace(/(\b(?:src|href)=["'])\/(?!\/)/g, '$1./');
 fs.writeFileSync(path.join(DIST, 'index.html'), playerHtml, 'utf8');
 for (const f of fs.readdirSync('src/static')) fs.copyFileSync(path.join('src/static', f), path.join(DIST, f));
 if (fs.existsSync('assets')) {
