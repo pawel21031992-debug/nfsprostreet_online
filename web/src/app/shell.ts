@@ -24,6 +24,7 @@ import { codeOf, dateLocale, language as pageLanguage, lastLanguage, LANGUAGES, 
 import { loadGame, serverRev, type Loaded } from './loader';
 import { claimInstance } from './instance';
 import { LogRing, downloadBlob, stamp } from './logs';
+import { installDiagnostics, makeDiagnostics } from './diagnostics';
 import { LastGameKeeper, lastGameEnd, lastGameLine, lastGameToOffer, type LastGame } from './lastgame';
 import { androidMajor, browserBrief, deviceBrief } from './devicelog';
 import { canFullscreen, enterFullscreen, exitFullscreen, fromHomeScreen, homeScreenInstead, isFullscreen, keepScreenOn, measureRefresh, settledSize, trackCanvasSize } from './display';
@@ -126,6 +127,7 @@ async function devServer(): Promise<boolean> {
 
 const log = new LogRing(8 << 20);
 log.onLine = s => { privacy.learn(s); };    // the names a downloaded log must not carry (privacy.ts)
+installDiagnostics(s => log.add(s));
 let phase: Phase = 'boot';
 let loaded: Loaded | null = null;
 let displayHz = 60;
@@ -273,6 +275,7 @@ function blocking(): Check | undefined { return ORDER.map(id => checks.get(id)).
 function evaluate() {
   if (phase === 'starting' || phase === 'playing') return;
   const bad = blocking();
+  $('#diagnostics-btn').hidden = !bad;
   if (bad) {
     setPhase('error', T('Not ready'), bad.id === 'module' ? T('The game didn\'t load. It retries by itself, or press Retry.') : T('Fix the problem below, then reload this page.'));
     return;
@@ -2353,6 +2356,11 @@ function choiceBox(title: string, body: Node | string, ok: string, cancel: strin
 // A frozen game's log: players download it before the stall report's 15 s (2026-10-24: 13 s, no report), so the
 // game is asked first: how long ago its last frame was and, after 3 s or more, what every thread is doing
 // (runtime/watchdog.c).  No answer in 2 s, or a game that cannot be asked: the log as it is.
+async function downloadDiagnostics() {
+  const report = await makeDiagnostics([...checks.values()], `${SCRUB_NOTE}\n${privacy.scrub(log.text())}`);
+  downloadBlob(privacy.scrub(report), `nfsu2-diagnostics-${stamp()}.json`, 'application/json');
+}
+
 async function downloadLog() {
   if (session?.logReport()) await log.waitFor('[watchdog] log download ready', 2000);
   // the last game's copy first, when that game did not get to its end (lastgame.ts)
@@ -2658,6 +2666,7 @@ export async function boot() {
   $<HTMLButtonElement>('#retry').onclick = () => void loadModule();
   $<HTMLButtonElement>('#reload').onclick = () => void reload();
   $<HTMLButtonElement>('#log-btn').onclick = downloadLog;
+  $<HTMLButtonElement>('#diagnostics-btn').onclick = () => { void downloadDiagnostics(); };
   $('#menu').addEventListener('click', e => { const a = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]'); if (a) void menuAction(a.dataset.act!); });
   $('#playlist-body').addEventListener('change', setTrackMode);
   $('#playlist-shuffle').addEventListener('change', setShuffle);
