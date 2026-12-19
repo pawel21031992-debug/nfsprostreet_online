@@ -1,12 +1,11 @@
 name: Deploy to GitHub Pages
 
 on:
+  # Deploy on every main-branch push so GitHub Pages cannot silently keep
+  # serving the default Jekyll landing page when a relevant path is missed.
   push:
     branches:
       - main
-    paths:
-      - 'web/**'
-      - '.github/workflows/deploy-gh-pages.yml'
   workflow_dispatch:
 
 permissions:
