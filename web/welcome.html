@@ -10,7 +10,7 @@
       name="description"
       content="An experimental browser port of Need for Speed: ProStreet. Fan project, not affiliated with Electronic Arts."
     />
-    <link rel="canonical" href="https://nfsps.fyi/" />
+    <link rel="canonical" href="https://pawel21031992-debug.github.io/nfsprostreet_online/" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png" />
@@ -2208,48 +2208,11 @@
     <script>
       (function () {
         const bar = document.getElementById("moved");
-        // The new site can be built from this same page: no notice there.
-        if (/(^|\.)nfsps\.fyi$/.test(location.hostname)) {
-          bar.hidden = true;
-          return;
-        }
-        // Full screen until the player dismisses it; the bar stays after that.
-        const KEY = "ps_moved_dismissed";
-        try {
-          if (localStorage.getItem(KEY)) return;
-        } catch {}
+        // This fork has its own entry page; do not show the upstream migration notice.
+        if (bar) bar.hidden = true;
         const full = document.getElementById("moved-full");
-        const stay = document.getElementById("moved-stay");
-        const label = stay.textContent.trim();
-        let left = 5;
-        function tick() {
-          stay.disabled = left > 0;
-          stay.textContent = left > 0 ? label + " (" + left + ")" : label;
-          if (left-- > 0) setTimeout(tick, 1000);
-          else full.removeAttribute("closedby"); // Esc works from here on
-        }
-        // Browsers without closedby: hold Esc back until the button is ready.
-        full.addEventListener("cancel", function (e) {
-          if (stay.disabled) e.preventDefault();
-        });
-        full.addEventListener("keydown", function (e) {
-          if (e.key === "Escape" && stay.disabled) e.preventDefault();
-        });
-        full.addEventListener("close", function () {
-          try {
-            localStorage.setItem(KEY, "1");
-          } catch {}
-        });
-        stay.addEventListener("click", function () {
-          full.close();
-        });
-        document
-          .getElementById("moved-saves")
-          .addEventListener("click", function () {
-            full.close();
-          });
-        full.showModal();
-        tick();
+        if (full) full.remove();
+
       })();
     </script>
 
@@ -2306,7 +2269,7 @@
               >
               <a
                 class="btn btn-ghost"
-                href="https://github.com/uvindusl/NFSProStreet_online"
+                href="https://github.com/pawel21031992-debug/nfsprostreet_online"
                 target="_blank"
                 rel="noopener noreferrer"
                 >Source Code</a
@@ -3246,14 +3209,14 @@
                   <div class="tab-actions">
                     <a
                       class="tab-action primary"
-                      href="https://github.com/uvindusl/NFSProStreet_online"
+                      href="https://github.com/pawel21031992-debug/nfsprostreet_online"
                       target="_blank"
                       rel="noopener noreferrer"
                       >GitHub</a
                     >
                     <a
                       class="tab-action"
-                      href="https://github.com/uvindusl/NFSProStreet_online/issues"
+                      href="https://github.com/pawel21031992-debug/nfsprostreet_online/issues"
                       target="_blank"
                       rel="noopener noreferrer"
                       >Report Issue</a
