@@ -52,8 +52,8 @@ fs.rmSync(path.join(DIST, 'test'), { recursive: true, force: true });
 for (const f of fs.existsSync(DIST) ? fs.readdirSync(DIST, { recursive: true }) : []) if (String(f).endsWith('.map')) fs.rmSync(path.join(DIST, String(f)));
 fs.mkdirSync(path.join(DEV, 'test'), { recursive: true });
 fs.mkdirSync(DIST, { recursive: true });
-// the start page (its script and stylesheet are main.js / main.css), and its files as they are (src/static: the
-// app's manifest and icons, for installing it on a phone's home screen or as a desktop app)
+// Publish the actual game player at the site root. The custom welcome page remains
+// available at /welcome.html, but must not replace the playable application.
 if (fs.existsSync('welcome.html')) {
   let welcomeHtml = fs.readFileSync('welcome.html', 'utf8');
   if (process.env.R2_PUBLIC_URL) {
@@ -61,10 +61,12 @@ if (fs.existsSync('welcome.html')) {
     welcomeHtml = welcomeHtml.replaceAll('__R2_PUBLIC_URL__', r2);
   }
   fs.writeFileSync(path.join(DIST, 'welcome.html'), welcomeHtml, 'utf8');
-  fs.writeFileSync(path.join(DIST, 'index.html'), welcomeHtml, 'utf8');
-} else {
-  fs.copyFileSync('index.html', path.join(DIST, 'index.html'));
 }
+let playerHtml = fs.readFileSync('index.html', 'utf8');
+// GitHub Pages serves this project below /<repository>/, so root-relative page
+// assets must be relative to the deployed project directory.
+playerHtml = playerHtml.replace(/(\\b(?:src|href)=["'])\\/(?!\\/)/g, '$1./');
+fs.writeFileSync(path.join(DIST, 'index.html'), playerHtml, 'utf8');
 for (const f of fs.readdirSync('src/static')) fs.copyFileSync(path.join('src/static', f), path.join(DIST, f));
 if (fs.existsSync('assets')) {
   fs.rmSync(path.join(DIST, 'assets'), { recursive: true, force: true });
